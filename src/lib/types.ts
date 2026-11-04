@@ -74,6 +74,11 @@ export type PracticeLog = {
 };
 
 export type DisciplineStats = {
+  perfectRate: number | null;
+  perfectCount: number;
+  eligibleCount: number;
+  bestTimePerfect: number | null;
+  bestTimeAll: number | null;
   discipline: Discipline;
   attempts: number;
   successes: number;

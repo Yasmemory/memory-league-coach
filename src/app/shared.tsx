@@ -108,7 +108,7 @@ export function normalizeMemoryLeagueLog(input: {
 
 export function normalizeStoredLog(log: PracticeLog): PracticeLog {
   const mode = isLogMode(log.mode) ? log.mode : "train";
-  const score = toFiniteNumber(log.score, log.successes > 0 ? Math.max(1, log.successes) : 0);
+  const score = typeof log.score === "number" && Number.isFinite(log.score) ? log.score : undefined;
   const time = toFiniteNumber(log.time, log.averageRecord);
   const success = isSuccessfulLog({ score });
 

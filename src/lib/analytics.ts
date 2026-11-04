@@ -1,3 +1,4 @@
+import { calculatePerfectStats } from "./perfect";
 import { normalizeStoredLog } from "@/app/shared";
 import { Discipline, DisciplineStats, DISCIPLINES, LogMode, Opponent, PracticeLog } from "./types";
 
@@ -13,7 +14,7 @@ export type PracticeMenuItem = {
   reason: string;
 };
 
-export type WindowStats = {
+export type WindowStats = ReturnType<typeof calculatePerfectStats> & {
   discipline: Discipline;
   size: number;
   available: number;
@@ -83,6 +84,7 @@ export function getAnalyticsFilterState(input: {
 
 export function calculateEventStats(discipline: Discipline, logs: PracticeLog[], mode: LogMode | "all" = "all") {
   return getDisciplineStats(logs, mode).find((stat) => stat.discipline === discipline) ?? {
+    ...calculatePerfectStats([]),
     discipline,
     attempts: 0,
     successes: 0,
@@ -105,8 +107,8 @@ export function getDisciplineStats(logs: PracticeLog[], mode: LogMode | "all" = 
   return DISCIPLINES.map((discipline) => {
     const items = normalized.filter((log) => log.discipline === discipline);
     const attempts = items.reduce((sum, log) => sum + log.attempts, 0);
-    const successes = items.reduce((sum, log) => sum + log.successes, 0);
-    const failures = items.reduce((sum, log) => sum + log.failures, 0);
+    const successes = calculatePerfectStats(items).perfectCount;
+    const failures = calculatePerfectStats(items).eligibleCount - calculatePerfectStats(items).perfectCount;
     const scoreTotal = items.reduce((sum, log) => sum + (log.score ?? 0) * log.attempts, 0);
     const timeTotal = items.reduce((sum, log) => sum + (log.time ?? log.averageRecord) * log.attempts, 0);
     const averageScore = attempts > 0 ? scoreTotal / attempts : 0;
@@ -114,7 +116,7 @@ export function getDisciplineStats(logs: PracticeLog[], mode: LogMode | "all" = 
     const bestScore = items.length > 0 ? Math.max(...items.map((log) => log.score ?? 0)) : 0;
     const positiveTimes = items.map((log) => log.time ?? log.bestRecord).filter((time) => time > 0);
     const bestTime = positiveTimes.length > 0 ? Math.min(...positiveTimes) : 0;
-    const successRate = attempts > 0 ? (successes / attempts) * 100 : 0;
+    const successRate = calculatePerfectStats(items).perfectRate ?? 0;
     const averageDelta =
       items.length > 1 ? items.reduce((sum, log) => sum + Math.abs((log.time ?? 0) - averageTime), 0) / items.length : 0;
     const stability = Math.max(0, 100 - averageDelta * 2 - Math.max(0, 70 - successRate));
@@ -122,6 +124,7 @@ export function getDisciplineStats(logs: PracticeLog[], mode: LogMode | "all" = 
 
     return {
       discipline,
+      ...calculatePerfectStats(items),
       attempts,
       successes,
       failures,
@@ -144,11 +147,9 @@ export function calculateWindowStats(discipline: Discipline, logs: PracticeLog[]
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
     .slice(0, size);
   const available = items.length;
-  const attempts = items.reduce((sum, log) => sum + log.attempts, 0);
-  const successes = items.reduce((sum, log) => sum + log.successes, 0);
   const averageScore = available > 0 ? items.reduce((sum, log) => sum + (log.score ?? 0), 0) / available : 0;
   const averageTime = available > 0 ? items.reduce((sum, log) => sum + (log.time ?? log.averageRecord), 0) / available : 0;
-  const successRate = attempts > 0 ? (successes / attempts) * 100 : 0;
+  const successRate = calculatePerfectStats(items).perfectRate ?? 0;
   const positiveTimes = items.map((log) => log.time ?? log.bestRecord).filter((time) => time > 0);
   const bestTime = positiveTimes.length > 0 ? Math.min(...positiveTimes) : 0;
   const bestScore = available > 0 ? Math.max(...items.map((log) => log.score ?? 0)) : 0;
@@ -158,6 +159,7 @@ export function calculateWindowStats(discipline: Discipline, logs: PracticeLog[]
 
   return {
     discipline,
+    ...calculatePerfectStats(items),
     size,
     available,
     isEnoughData: available >= size,
@@ -183,8 +185,8 @@ export function getRecentTrend(logs: PracticeLog[], days = 7, mode: LogMode | "a
   threshold.setHours(0, 0, 0, 0);
   const recent = filterLogsByMode(logs, mode).filter((log) => new Date(log.date) >= threshold);
   const attempts = recent.reduce((sum, log) => sum + log.attempts, 0);
-  const successes = recent.reduce((sum, log) => sum + log.successes, 0);
-  const successRate = attempts > 0 ? (successes / attempts) * 100 : 0;
+  const successes = calculatePerfectStats(recent).perfectCount;
+  const successRate = calculatePerfectStats(recent).perfectRate ?? 0;
   const bestDiscipline = getDisciplineStats(recent)
     .filter((item) => item.attempts > 0)
     .sort((a, b) => b.successRate - a.successRate)[0]?.discipline;
