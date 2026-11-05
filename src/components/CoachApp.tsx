@@ -407,7 +407,6 @@ const translations = {
     logList: "ログ一覧",
     practiceLogs: "練習ログ",
     date: "日付",
-    judgment: "判定",
     memo: "メモ",
     officialTournament: "Official大会",
     officialTournamentRecords: "大会記録用大会",
@@ -449,12 +448,15 @@ const translations = {
     nextOpponentSetting: "次の対戦相手",
     data: "データ",
     resetSample: "端末設定を初期化",
-    successRate: "パーフェクト率",
+    successRate: "成功率",
+    perfectRate: "パーフェクト率",
     averageTime: "平均タイム",
     averageScore: "平均スコア",
     stability: "安定度",
     bestScore: "ベストスコア",
     bestTime: "ベストタイム",
+    bestTimePerfect: "ベストタイム（Perfect）",
+    bestTimeAll: "ベストタイム（All）",
     attempts: "練習回数",
     insufficientData: "データ不足",
     light: "ライト",
@@ -515,7 +517,6 @@ const translations = {
     logList: "Logs",
     practiceLogs: "Practice Logs",
     date: "Date",
-    judgment: "Result",
     memo: "Memo",
     officialTournament: "Official Tournament",
     officialTournamentRecords: "Official Tournaments",
@@ -557,12 +558,15 @@ const translations = {
     nextOpponentSetting: "Next Opponent",
     data: "Data",
     resetSample: "Reset Local Settings",
-    successRate: "Perfect rate",
+    successRate: "Success rate",
+    perfectRate: "Perfect rate",
     averageTime: "Average Time",
     averageScore: "Average Score",
     stability: "Stability",
     bestScore: "Best Score",
     bestTime: "Best Time",
+    bestTimePerfect: "Best Time (Perfect)",
+    bestTimeAll: "Best Time (All)",
     attempts: "Attempts",
     insufficientData: "Not Enough Data",
     light: "Light",
@@ -1815,12 +1819,12 @@ function formatDisplayDate(date: string) {
 
 function EventStatsGrid({ stats }: { stats: ReturnType<typeof getDisciplineStats> }) {
   const t = useT();
-  return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("attempts")} value={`${item.attempts}回`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("successRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("bestScore")} value={record(item.bestScore)} /><MiniMetric label={`${t("bestTime")} (Perfect)`} value={item.bestTimePerfect == null ? "—" : `${formatTime(item.bestTimePerfect)}秒`} /><MiniMetric label={`${t("bestTime")} (All)`} value={item.bestTimeAll == null ? "—" : `${formatTime(item.bestTimeAll)}秒`} /></div></div>)}</div>;
+  return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("attempts")} value={`${item.attempts}回`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("perfectRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("bestScore")} value={record(item.bestScore)} /><MiniMetric label={t("bestTimePerfect")} value={item.bestTimePerfect == null ? "—" : `${formatTime(item.bestTimePerfect)}秒`} /><MiniMetric label={t("bestTimeAll")} value={item.bestTimeAll == null ? "—" : `${formatTime(item.bestTimeAll)}秒`} /></div></div>)}</div>;
 }
 
 function DisciplineWindowGrid({ data }: { data: ReturnType<typeof getDisciplineWindowStats> }) {
   const t = useT();
-  return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-4 grid gap-3 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-4"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("successRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><MiniMetric label={`${t("bestTime")} (Perfect)`} value={window.bestTimePerfect == null ? "—" : `${formatTime(window.bestTimePerfect)}秒`} /><MiniMetric label={`${t("bestTime")} (All)`} value={window.bestTimeAll == null ? "—" : `${formatTime(window.bestTimeAll)}秒`} /></div></div>)}</div></section>)}</div>;
+  return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-4 grid gap-3 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-4"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("perfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><MiniMetric label={t("bestTimePerfect")} value={window.bestTimePerfect == null ? "—" : `${formatTime(window.bestTimePerfect)}秒`} /><MiniMetric label={t("bestTimeAll")} value={window.bestTimeAll == null ? "—" : `${formatTime(window.bestTimeAll)}秒`} /></div></div>)}</div></section>)}</div>;
 }
 
 function FilterButtons({ label, items, value, onChange }: { label: string; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
@@ -1893,7 +1897,7 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
 
 function StatsGrid({ stats }: { stats: ReturnType<typeof getDisciplineStats> }) {
   const t = useT();
-  return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><div className="flex items-center justify-between gap-3"><DisciplineBadge discipline={item.discipline} /><span className="text-sm font-semibold">{item.attempts}回</span></div><div className="mt-4 grid grid-cols-2 gap-3 text-sm"><MiniMetric label={t("successRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("stability")} value={percent(item.stability)} /></div></div>)}</div>;
+  return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><div className="flex items-center justify-between gap-3"><DisciplineBadge discipline={item.discipline} /><span className="text-sm font-semibold">{item.attempts}回</span></div><div className="mt-4 grid grid-cols-2 gap-3 text-sm"><MiniMetric label={t("perfectRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("stability")} value={percent(item.stability)} /></div></div>)}</div>;
 }
 
 function MiniMetric({ label, value }: { label: string; value: string }) {

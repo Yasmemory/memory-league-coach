@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "node_modules/**",
     ".npm-cache/**",
+    "ten-events/**",
   ]),
 ]);
 

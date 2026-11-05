@@ -34,11 +34,20 @@ test("Train perfect records contribute to rate and perfect best time", () => {
 
 test("no eligible records and invalid times", () => {
   assert.equal(calculatePerfectStats([]).perfectRate, null);
+  assert.deepEqual(calculatePerfectStats([{ discipline: "Cards", mode: "train", time: 10 }]), { perfectRate: null, perfectCount: 0, eligibleCount: 0, bestTimePerfect: null, bestTimeAll: 10 });
   assert.equal(calculatePerfectStats([{ discipline: "Cards", mode: "rated", score: 48, time: 0 }]).bestTimePerfect, null);
   for (const time of [0, -1, NaN, Infinity, null]) {
     assert.equal(calculatePerfectStats([{ discipline: "Cards", mode: "rated", score: 52, time }]).bestTimeAll, null);
   }
   assert.equal(isPerfectPracticeLog({ discipline: "Cards", mode: "rated", score: 53 }), "unknown");
+  assert.equal(isPerfectPracticeLog({ discipline: "Unsupported", mode: "rated", score: 1 }), "unknown");
+});
+
+test("an explicit item count overrides the standard set size safely", () => {
+  assert.equal(isPerfectPracticeLog({ discipline: "Names", mode: "train", score: 20, totalItems: 20 }), true);
+  assert.equal(isPerfectPracticeLog({ discipline: "Names", mode: "train", score: 19, totalItems: 20 }), false);
+  assert.equal(isPerfectPracticeLog({ discipline: "Names", mode: "train", score: 20 }), false);
+  assert.equal(isPerfectPracticeLog({ discipline: "Names", mode: "train", score: 21, totalItems: 20 }), "unknown");
 });
 
 test("perfect calculations use the supplied filter results", () => {
@@ -56,4 +65,11 @@ test("log table removes automatic judgment and colors only perfect score with bo
   assert.ok(!source.includes("isSuccessfulLog("));
   assert.match(source, /title=\{isPerfectPracticeLog\(log\) === true \? "Perfect"/);
   assert.match(source, /text-red-600 dark:text-red-400/);
+  assert.ok(!source.includes("judgment:"));
+  assert.match(source, /perfectRate: "パーフェクト率"/);
+  assert.match(source, /perfectRate: "Perfect rate"/);
+  assert.match(source, /bestTimePerfect: "ベストタイム（Perfect）"/);
+  assert.match(source, /bestTimeAll: "Best Time \(All\)"/);
+  assert.match(source, /label=\{t\("bestTimePerfect"\)\}/);
+  assert.match(source, /label=\{t\("bestTimeAll"\)\}/);
 });
