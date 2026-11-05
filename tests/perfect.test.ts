@@ -70,6 +70,7 @@ test("log table removes automatic judgment and colors only perfect score with bo
   assert.match(source, /perfectRate: "Perfect rate"/);
   assert.match(source, /bestTimePerfect: "ベストタイム（Perfect）"/);
   assert.match(source, /bestTimeAll: "Best Time \(All\)"/);
-  assert.match(source, /label=\{t\("bestTimePerfect"\)\}/);
-  assert.match(source, /label=\{t\("bestTimeAll"\)\}/);
+  assert.match(source, /<BestTimeMetric perfect=\{item\.bestTimePerfect\} all=\{item\.bestTimeAll\} \/>/);
+  assert.match(source, /<dt[^>]*>Perfect<\/dt><dd>\{display\(perfect\)\}<\/dd>/);
+  assert.match(source, /<dt[^>]*>All<\/dt><dd>\{display\(all\)\}<\/dd>/);
 });

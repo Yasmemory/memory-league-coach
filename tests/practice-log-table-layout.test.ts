@@ -6,8 +6,10 @@ const coachAppSource = readFileSync(new URL("../src/components/CoachApp.tsx", im
 const globalCssSource = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
 test("Practice log table constrains long memos to a cell-level horizontal scroller", () => {
-  assert.match(coachAppSource, /w-full min-w-\[1180px\] table-fixed/);
-  assert.match(coachAppSource, /max-w-full overflow-x-auto whitespace-nowrap/);
+  assert.match(coachAppSource, /w-full min-w-\[1050px\] table-fixed/);
+  assert.match(coachAppSource, /msa-memo-scroll max-w-full overflow-x-auto whitespace-nowrap/);
+  assert.match(coachAppSource, /title=\{log\.memo \|\| undefined\}/);
+  assert.match(globalCssSource, /\.msa-memo-scroll:hover/);
   assert.doesNotMatch(coachAppSource, /min-w-56[^\n]*value=\{draft\.memo\}/);
 });
 
@@ -31,19 +33,31 @@ test("Log tables abbreviate only the displayed International Names badge", () =>
   assert.match(coachAppSource, /title=\{discipline\}/);
 });
 
-test("Official Mode uses three wrapping rows without overflowing its wider cell", () => {
-  assert.match(coachAppSource, /<td className=\{`\$\{cellClass\} min-w-0 overflow-hidden`\}>/);
-  assert.match(coachAppSource, /<col className="w-52" \/>/);
-  assert.match(coachAppSource, /mode === "official"/);
-  assert.match(coachAppSource, /details\.tournamentName.*whitespace-normal.*\[overflow-wrap:anywhere\]/);
-  assert.match(coachAppSource, /details\.matchDetails.*whitespace-normal.*\[overflow-wrap:anywhere\]/);
-  assert.match(coachAppSource, /title=\{details\.title \|\| undefined\}/);
-  assert.doesNotMatch(coachAppSource, /details && <span className="[^"]*text-ellipsis/);
+test("Log table uses the requested compact column order and widths", () => {
+  assert.match(coachAppSource, /\[t\("date"\), "Mode", t\("discipline"\), "Score", "Time", t\("route"\), t\("selfRating"\), t\("memo"\)\]/);
+  assert.match(coachAppSource, /<col className="w-24" \/>\s*<col className="w-20" \/>\s*<col className="w-24" \/>\s*<col className="w-16" \/>\s*<col className="w-20" \/>\s*<col className="w-28" \/>\s*<col className="w-20" \/>\s*<col \/>/);
+  assert.match(coachAppSource, /isEditing \? "bg-amber-50\/60" : "h-14 hover:bg-zinc-50"/);
 });
 
-test("Train and Rated retain their compact Mode badge", () => {
+test("Mode shows one compact badge while retaining details in its title", () => {
+  assert.match(coachAppSource, /<td className=\{`\$\{cellClass\} min-w-0 overflow-hidden`\}>/);
   assert.match(coachAppSource, /inline-flex max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-md border/);
-  assert.match(coachAppSource, /\[getModeLabel\(mode\), \.\.\.matchDetails\]\.join\(" \/ "\)/);
+  assert.match(coachAppSource, />\{getModeLabel\(mode\)\}<\/span>/);
+  assert.doesNotMatch(coachAppSource, />\{\[getModeLabel\(mode\), \.\.\.matchDetails\]\.join/);
+});
+
+test("Analytics self rating uses one value button and a compact menu", () => {
+  assert.match(coachAppSource, /<SelfRatingMenu value=\{log\.selfRating \?\? null\}/);
+  assert.match(coachAppSource, /aria-haspopup="menu"/);
+  assert.match(coachAppSource, /role="menu" className="absolute[^\n]*flex items-center gap-1/);
+  assert.match(coachAppSource, /disabled=\{saving\}/);
+  assert.match(coachAppSource, /onClick=\{\(\) => void choose\(null\)\}/);
+});
+
+test("Best Time Perfect and All share one metric card", () => {
+  assert.match(coachAppSource, /function BestTimeMetric/);
+  assert.match(coachAppSource, /<dt[^>]*>Perfect<\/dt><dd>\{display\(perfect\)\}<\/dd>/);
+  assert.match(coachAppSource, /<dt[^>]*>All<\/dt><dd>\{display\(all\)\}<\/dd>/);
 });
 
 test("Analytics self-rating cards separate light and dark colors", () => {

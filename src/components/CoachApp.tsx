@@ -868,6 +868,8 @@ function TournamentCard({ tournament, isNext }: { tournament: Tournament; isNext
 function Practice({ officialTournaments, officialTournamentsLoading, practiceLogs, routesState }: { officialTournaments: OfficialTournament[]; officialTournamentsLoading: boolean; practiceLogs: ReturnType<typeof usePracticeLogs>; routesState: ReturnType<typeof useRoutes> }) {
   const t = useT();
   const [notice, setNotice] = useState("");
+  const [ratingError, setRatingError] = useState("");
+  const [ratingUpdateId, setRatingUpdateId] = useState<string | null>(null);
   const { logs, loading, error } = practiceLogs;
 
   const addLog = async (log: Omit<PracticeLog, "id">) => {
@@ -903,12 +905,26 @@ function Practice({ officialTournaments, officialTournamentsLoading, practiceLog
     }
   };
 
+  const updateSelfRating = async (log: PracticeLog, selfRating: SelfRating | null) => {
+    setRatingError("");
+    setRatingUpdateId(log.id);
+    try {
+      await practiceLogs.updateSelfRating(log.id, selfRating);
+    } catch (updateError) {
+      setRatingError(updateError instanceof Error ? updateError.message : "自己評価の更新に失敗しました。");
+      throw updateError;
+    } finally {
+      setRatingUpdateId(null);
+    }
+  };
+
   return (
     <Page title={t("practiceInput")} subtitle="">
       <Panel title={t("practiceInput")}><DailyLogForm officialTournaments={officialTournaments} officialTournamentsLoading={officialTournamentsLoading} routesState={routesState} onAdd={addLog} /></Panel>
       {notice && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{notice}</p>}
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{error}</p>}
-      {loading ? <Panel title={t("recentRecords")}><p className="text-sm text-zinc-600">読み込み中...</p></Panel> : <EditableLogsTable logs={logs} officialTournaments={officialTournaments} routesState={routesState} onUpdate={updateLog} onDelete={deleteLog} />}
+      {ratingError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{ratingError}</p>}
+      {loading ? <Panel title={t("recentRecords")}><p className="text-sm text-zinc-600">読み込み中...</p></Panel> : <EditableLogsTable logs={logs} officialTournaments={officialTournaments} routesState={routesState} onUpdate={updateLog} onDelete={deleteLog} onSelfRatingChange={updateSelfRating} selfRatingUpdatingId={ratingUpdateId} />}
     </Page>
   );
 }
@@ -1229,6 +1245,7 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
       await practiceLogs.updateSelfRating(log.id, selfRating);
     } catch (updateError) {
       setRatingError(updateError instanceof Error ? updateError.message : "自己評価の更新に失敗しました。");
+      throw updateError;
     } finally {
       setRatingUpdateId(null);
     }
@@ -1661,7 +1678,7 @@ function SettingsView({
   );
 }
 
-function EditableLogsTable({ logs, officialTournaments, routesState, onUpdate, onDelete }: { logs: PracticeLog[]; officialTournaments: OfficialTournament[]; routesState: ReturnType<typeof useRoutes>; onUpdate: (log: PracticeLog) => Promise<boolean>; onDelete: (id: string) => Promise<boolean> }) {
+function EditableLogsTable({ logs, officialTournaments, routesState, onUpdate, onDelete, onSelfRatingChange, selfRatingUpdatingId }: { logs: PracticeLog[]; officialTournaments: OfficialTournament[]; routesState: ReturnType<typeof useRoutes>; onUpdate: (log: PracticeLog) => Promise<boolean>; onDelete: (id: string) => Promise<boolean>; onSelfRatingChange: (log: PracticeLog, selfRating: SelfRating | null) => void | Promise<void>; selfRatingUpdatingId: string | null }) {
   const t = useT();
   const [editingId, setEditingId] = useState<string | undefined>();
   const [draft, setDraft] = useState<PracticeLogFormState>(emptyLog);
@@ -1679,7 +1696,7 @@ function EditableLogsTable({ logs, officialTournaments, routesState, onUpdate, o
   };
   return (
     <Panel title={t("recentRecords")}>
-      <LogTable logs={logs} officialTournaments={officialTournaments} routesState={routesState} editingId={editingId} draft={draft} onDraftChange={setDraft} onEdit={startEdit} onSave={save} onCancel={() => setEditingId(undefined)} onDelete={confirmDelete} />
+      <LogTable logs={logs} officialTournaments={officialTournaments} routesState={routesState} editingId={editingId} draft={draft} onDraftChange={setDraft} onEdit={startEdit} onSave={save} onCancel={() => setEditingId(undefined)} onDelete={confirmDelete} onSelfRatingChange={onSelfRatingChange} selfRatingUpdatingId={selfRatingUpdatingId} />
     </Panel>
   );
 }
@@ -1717,26 +1734,25 @@ function LogTable({
 }) {
   const t = useT();
   const canEdit = Boolean(onEdit && onSave && onCancel && onDelete);
-  const cellClass = "whitespace-nowrap px-3 py-3 align-middle text-sm";
+  const cellClass = "whitespace-nowrap px-2 py-2 align-middle text-sm";
   const editInputClass = "h-9 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-2 text-sm outline-none focus:border-zinc-950";
   return (
     <div className="overflow-x-auto rounded-lg border border-zinc-200">
-      <table className="w-full min-w-[1180px] table-fixed divide-y divide-zinc-200 text-left">
+      <table className="w-full min-w-[1050px] table-fixed divide-y divide-zinc-200 text-left">
         <colgroup>
           <col className="w-24" />
-          <col className="w-32" />
-          <col className="w-52" />
+          <col className="w-20" />
+          <col className="w-24" />
           <col className="w-16" />
-          <col className="w-16" />
-          <col className="w-16" />
+          <col className="w-20" />
           <col className="w-28" />
-          <col className="w-28" />
+          <col className="w-20" />
           <col />
           <col className="w-36" />
         </colgroup>
         <thead className="bg-zinc-50 text-xs font-bold text-zinc-500">
           <tr>
-            {[t("date"), t("discipline"), "Mode", "Score", "Time", t("route"), t("selfRating"), t("memo")].map((header) => <th key={header} className="px-3 py-2">{header}</th>)}
+            {[t("date"), "Mode", t("discipline"), "Score", "Time", t("route"), t("selfRating"), t("memo")].map((header) => <th key={header} className="px-2 py-2">{header}</th>)}
             <th className="sticky right-0 z-10 bg-zinc-50 px-3 py-2 text-zinc-600 shadow-[-1px_0_0_#e4e4e7] dark:bg-zinc-900 dark:text-zinc-300">{t("actions")}</th>
           </tr>
         </thead>
@@ -1744,11 +1760,10 @@ function LogTable({
           {logs.map((log) => {
             const isEditing = editingId === log.id && draft && onDraftChange && onSave && onCancel;
             return (
-              <tr key={log.id} className={isEditing ? "bg-amber-50/60" : "hover:bg-zinc-50"}>
+              <tr key={log.id} className={isEditing ? "bg-amber-50/60" : "h-14 hover:bg-zinc-50"}>
                 <td className={cellClass}>
                   {isEditing ? <input className={editInputClass} type="date" value={draft.date} onChange={(event) => onDraftChange({ ...draft, date: event.target.value })} aria-label={t("date")} /> : formatDisplayDate(log.date)}
                 </td>
-                <td className={cellClass}><DisciplineBadge discipline={log.discipline} compact /></td>
                 <td className={`${cellClass} min-w-0 overflow-hidden`}>
                   {isEditing ? (
                     <div className="grid gap-2">
@@ -1769,6 +1784,7 @@ function LogTable({
                     </div>
                   ) : <ModeBadge mode={log.mode} officialTournamentName={log.mode === "official" ? getOfficialTournamentName(officialTournaments, log.officialTournamentId) : undefined} officialRound={log.officialRound} opponentName={log.opponentName} result={log.result} />}
                 </td>
+                <td className={cellClass}><DisciplineBadge discipline={log.discipline} compact /></td>
                 <td className={`${cellClass} font-semibold`}>
                   {isEditing ? <input className={editInputClass} type="number" min="0" step="1" value={draft.score} onChange={(event) => onDraftChange({ ...draft, score: event.target.value === "" ? "" : Number(event.target.value) })} aria-label="Score" /> : <span title={isPerfectPracticeLog(log) === true ? "Perfect" : undefined} className={isPerfectPracticeLog(log) === true ? "text-red-600 dark:text-red-400" : undefined}>{log.score ?? 0}</span>}
                 </td>
@@ -1786,13 +1802,13 @@ function LogTable({
                   ) : log.route?.name ? <span className="block truncate" title={log.route.name}>{log.route.name}</span> : "-"}
                 </td>
                 <td className={cellClass}>
-                  {isEditing ? <SelfRatingButtons value={draft.selfRating ?? null} onChange={(selfRating) => onDraftChange({ ...draft, selfRating })} compact /> : onSelfRatingChange ? <div className={selfRatingUpdatingId === log.id ? "pointer-events-none opacity-50" : ""}><SelfRatingButtons value={log.selfRating ?? null} onChange={(selfRating) => void onSelfRatingChange(log, selfRating)} compact /></div> : <SelfRatingDisplay value={log.selfRating ?? null} />}
+                  {isEditing ? <SelfRatingButtons value={draft.selfRating ?? null} onChange={(selfRating) => onDraftChange({ ...draft, selfRating })} compact /> : onSelfRatingChange ? <SelfRatingMenu value={log.selfRating ?? null} onChange={(selfRating) => onSelfRatingChange(log, selfRating)} saving={selfRatingUpdatingId === log.id} /> : <SelfRatingDisplay value={log.selfRating ?? null} />}
                 </td>
-                <td className="min-w-0 px-3 py-3 align-middle text-sm">
+                <td className="min-w-0 px-2 py-2 align-middle text-sm">
                   {isEditing ? (
                     <textarea className={`${editInputClass} min-h-16 resize-y whitespace-pre-wrap py-2`} value={draft.memo} onChange={(event) => onDraftChange({ ...draft, memo: event.target.value })} aria-label={t("memo")} rows={2} />
                   ) : (
-                    <div className="max-w-full overflow-x-auto whitespace-nowrap pb-1 text-zinc-800 dark:text-zinc-200" tabIndex={log.memo ? 0 : undefined} aria-label={log.memo ? t("memo") : undefined}>{log.memo || "-"}</div>
+                    <div className="msa-memo-scroll max-w-full overflow-x-auto whitespace-nowrap text-zinc-800 dark:text-zinc-200" title={log.memo || undefined} tabIndex={log.memo ? 0 : undefined} aria-label={log.memo ? t("memo") : undefined}>{log.memo || "-"}</div>
                   )}
                 </td>
                 <td className={`${cellClass} sticky right-0 z-[1] bg-white text-zinc-900 shadow-[-1px_0_0_#e4e4e7] dark:bg-zinc-900 dark:text-zinc-100`}>
@@ -1819,12 +1835,12 @@ function formatDisplayDate(date: string) {
 
 function EventStatsGrid({ stats }: { stats: ReturnType<typeof getDisciplineStats> }) {
   const t = useT();
-  return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("attempts")} value={`${item.attempts}回`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("perfectRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("bestScore")} value={record(item.bestScore)} /><MiniMetric label={t("bestTimePerfect")} value={item.bestTimePerfect == null ? "—" : `${formatTime(item.bestTimePerfect)}秒`} /><MiniMetric label={t("bestTimeAll")} value={item.bestTimeAll == null ? "—" : `${formatTime(item.bestTimeAll)}秒`} /></div></div>)}</div>;
+  return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("attempts")} value={`${item.attempts}回`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("perfectRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("bestScore")} value={record(item.bestScore)} /><BestTimeMetric perfect={item.bestTimePerfect} all={item.bestTimeAll} /></div></div>)}</div>;
 }
 
 function DisciplineWindowGrid({ data }: { data: ReturnType<typeof getDisciplineWindowStats> }) {
   const t = useT();
-  return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-4 grid gap-3 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-4"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("perfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><MiniMetric label={t("bestTimePerfect")} value={window.bestTimePerfect == null ? "—" : `${formatTime(window.bestTimePerfect)}秒`} /><MiniMetric label={t("bestTimeAll")} value={window.bestTimeAll == null ? "—" : `${formatTime(window.bestTimeAll)}秒`} /></div></div>)}</div></section>)}</div>;
+  return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-4 grid gap-3 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-4"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("perfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><BestTimeMetric perfect={window.bestTimePerfect} all={window.bestTimeAll} /></div></div>)}</div></section>)}</div>;
 }
 
 function FilterButtons({ label, items, value, onChange }: { label: string; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
@@ -1845,18 +1861,10 @@ function formatMonth(month: string) {
 }
 
 function ModeBadge({ mode, officialTournamentName, officialRound, opponentName, result }: { mode?: LogMode; officialTournamentName?: string; officialRound?: string; opponentName?: string; result?: "win" | "loss" }) {
-  const matchDetails = [result ? (result === "win" ? "勝ち" : "負け") : undefined, opponentName ? `vs ${opponentName}` : undefined];
-  if (mode === "official") {
-    const details = getOfficialModeDetails(officialTournamentName, officialRound, opponentName);
-    return (
-      <div className="min-w-0 max-w-full whitespace-normal" title={details.title || undefined}>
-        <span className={`inline-flex rounded-md border px-2 py-1 text-xs font-bold ${getModeBadgeStyle(mode)}`}>{getModeLabel(mode)}</span>
-        {details.tournamentName && <span className="mt-1 block max-w-full whitespace-normal text-xs font-semibold leading-snug text-zinc-800 [overflow-wrap:anywhere] dark:text-zinc-200">{details.tournamentName}</span>}
-        {details.matchDetails && <span className="mt-0.5 block max-w-full whitespace-normal text-xs font-medium leading-snug text-zinc-700 [overflow-wrap:anywhere] dark:text-zinc-300">{details.matchDetails}</span>}
-      </div>
-    );
-  }
-  return <span className={`inline-flex max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-md border px-2 py-1 text-xs font-bold ${getModeBadgeStyle(mode)}`} title={[getModeLabel(mode), ...matchDetails].join(" / ")}>{[getModeLabel(mode), ...matchDetails].join(" / ")}</span>;
+  const details = mode === "official" ? getOfficialModeDetails(officialTournamentName, officialRound, opponentName) : undefined;
+  const matchDetails = [result ? (result === "win" ? "勝ち" : "負け") : undefined, opponentName ? `vs ${opponentName}` : undefined].filter(Boolean);
+  const title = details?.title || [getModeLabel(mode), ...matchDetails].join(" / ");
+  return <span className={`inline-flex max-w-full overflow-hidden text-ellipsis whitespace-nowrap rounded-md border px-2 py-1 text-xs font-bold ${getModeBadgeStyle(mode)}`} title={title || undefined}>{getModeLabel(mode)}</span>;
 }
 
 function DisciplineBadge({ discipline, compact = false }: { discipline: Discipline; compact?: boolean }) {
@@ -1904,6 +1912,20 @@ function MiniMetric({ label, value }: { label: string; value: string }) {
   return <div className="rounded-md bg-white p-3"><div className="text-xs text-zinc-500">{label}</div><div className="mt-1 break-words font-bold">{value}</div></div>;
 }
 
+function BestTimeMetric({ perfect, all }: { perfect: number | null; all: number | null }) {
+  const t = useT();
+  const display = (value: number | null) => value == null ? "—" : `${formatTime(value)}秒`;
+  return (
+    <div className="rounded-md bg-white p-3 dark:bg-zinc-900">
+      <div className="text-xs text-zinc-500 dark:text-zinc-400">{t("bestTime")}</div>
+      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-bold">
+        <dt className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Perfect</dt><dd>{display(perfect)}</dd>
+        <dt className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">All</dt><dd>{display(all)}</dd>
+      </dl>
+    </div>
+  );
+}
+
 function Field({ label, children, className = "" }: { label: string; children: React.ReactNode; className?: string }) {
   return <label className={`grid gap-1 text-sm font-medium text-zinc-700 ${className}`}>{label}{children}</label>;
 }
@@ -1931,6 +1953,34 @@ function SelfRatingButtons({ value, onChange, compact = false }: { value: SelfRa
         </button>
       ))}
       {!compact && <span className="text-xs text-zinc-500 dark:text-zinc-400">{value ? `${SELF_RATING_SYMBOLS[value]} ${value}` : t("notRated")}</span>}
+    </div>
+  );
+}
+
+function SelfRatingMenu({ value, onChange, saving }: { value: SelfRating | null; onChange: (value: SelfRating | null) => void | Promise<void>; saving: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const color = value === "good" ? "text-emerald-700 dark:text-emerald-300" : value === "neutral" ? "text-amber-700 dark:text-amber-300" : value === "bad" ? "text-rose-700 dark:text-rose-300" : "text-zinc-500 dark:text-zinc-400";
+  const choose = async (next: SelfRating | null) => {
+    if (saving) return;
+    try {
+      await onChange(next);
+      setOpen(false);
+    } catch {
+      // The parent keeps the previous value and displays the API error.
+    }
+  };
+  return (
+    <div className="relative inline-flex">
+      <button type="button" disabled={saving} aria-expanded={open} aria-haspopup="menu" aria-label={t("selfRating")} onClick={() => setOpen((current) => !current)} className={`h-8 min-w-10 whitespace-nowrap rounded-md border border-zinc-300 bg-white px-2 text-sm font-black dark:border-zinc-700 dark:bg-zinc-900 ${color}`}>
+        {saving ? "…" : value ? SELF_RATING_SYMBOLS[value] : t("notRated")}
+      </button>
+      {open && !saving && (
+        <div role="menu" className="absolute right-0 top-full z-30 mt-1 flex items-center gap-1 rounded-lg border border-zinc-200 bg-white p-1.5 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">
+          {SELF_RATINGS.map((rating) => <button key={rating} type="button" role="menuitem" title={rating} aria-label={`${t("selfRating")}: ${SELF_RATING_SYMBOLS[rating]} ${rating}`} onClick={() => void choose(rating)} className="h-8 min-w-8 rounded-md border border-zinc-200 bg-white text-base font-black dark:border-zinc-700 dark:bg-zinc-950">{SELF_RATING_SYMBOLS[rating]}</button>)}
+          <button type="button" role="menuitem" aria-label={t("notRated")} onClick={() => void choose(null)} className="h-8 whitespace-nowrap rounded-md border border-zinc-200 bg-white px-2 text-xs font-semibold dark:border-zinc-700 dark:bg-zinc-950">{t("notRated")}</button>
+        </div>
+      )}
     </div>
   );
 }

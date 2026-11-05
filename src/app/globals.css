@@ -41,6 +41,30 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.msa-memo-scroll {
+  scrollbar-color: transparent transparent;
+  scrollbar-width: thin;
+}
+
+.msa-memo-scroll:hover,
+.msa-memo-scroll:focus {
+  scrollbar-color: rgb(161 161 170) transparent;
+}
+
+.msa-memo-scroll::-webkit-scrollbar {
+  height: 4px;
+}
+
+.msa-memo-scroll::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+}
+
+.msa-memo-scroll:hover::-webkit-scrollbar-thumb,
+.msa-memo-scroll:focus::-webkit-scrollbar-thumb {
+  background: rgb(161 161 170);
+}
+
 .input {
   min-height: 2.75rem;
   width: 100%;
