@@ -205,18 +205,24 @@ export function getRecommendedDisciplines(logs: PracticeLog[]) {
   return weakness.length > 0 ? weakness.slice(0, 2).map((item) => item.discipline) : DISCIPLINES.slice(0, 2);
 }
 
-export function generatePracticeMenu(logs: PracticeLog[]): PracticeMenuItem[] {
+export const PRACTICE_MINUTES_PER_ATTEMPT = 8;
+
+export function generatePracticeMenu(logs: PracticeLog[], availableMinutes = 60): PracticeMenuItem[] {
+  const attempts = Math.floor(availableMinutes / PRACTICE_MINUTES_PER_ATTEMPT);
+  if (!Number.isFinite(attempts) || attempts < 1) return [];
+
   const stats = getDisciplineStats(logs);
   const recent = getRecentTrend(logs, 7).recent;
-  const maxRecentAttempts = Math.max(1, ...DISCIPLINES.map((discipline) => recent.filter((log) => log.discipline === discipline).length));
-
-  return stats
+  const recentAttempts = DISCIPLINES.map((discipline) =>
+    recent.reduce((sum, log) => sum + (log.discipline === discipline ? log.attempts : 0), 0),
+  );
+  const maxRecentAttempts = Math.max(1, ...recentAttempts);
+  const priorities = stats
     .map((stat) => {
-      const recentCount = recent.filter((log) => log.discipline === stat.discipline).length;
+      const recentCount = recentAttempts[DISCIPLINES.indexOf(stat.discipline)];
       const lowSuccessBonus = Math.max(0, (75 - stat.successRate) / 12);
       const weaknessBonus = Math.max(0, stat.weaknessScore / 35);
-      const lowRecentBonus = Math.max(0, maxRecentAttempts - recentCount) * 0.8;
-      const count = Math.max(3, Math.min(10, Math.round(3 + lowSuccessBonus + weaknessBonus + lowRecentBonus)));
+      const lowRecentBonus = (1 - recentCount / maxRecentAttempts) * 5;
       const reason =
         recentCount === 0
           ? "直近の練習回数が少ない"
@@ -224,9 +230,18 @@ export function generatePracticeMenu(logs: PracticeLog[]): PracticeMenuItem[] {
             ? "成功率を戻したい"
             : "バランス維持";
 
-      return { discipline: stat.discipline, count, reason };
+      return { discipline: stat.discipline, reason, priority: lowSuccessBonus + weaknessBonus + lowRecentBonus };
     })
-    .sort((a, b) => DISCIPLINES.indexOf(a.discipline) - DISCIPLINES.indexOf(b.discipline));
+    .sort((a, b) => b.priority - a.priority)
+    .slice(0, Math.min(3, attempts));
+
+  const baseCount = Math.floor(attempts / priorities.length);
+  const extraAttempts = attempts % priorities.length;
+  return priorities.map(({ discipline, reason }, index) => ({
+    discipline,
+    reason,
+    count: baseCount + Number(index < extraAttempts),
+  }));
 }
 
 export function compareWithOpponent(logs: PracticeLog[], opponent?: Opponent) {
