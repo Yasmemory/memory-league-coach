@@ -233,7 +233,7 @@ export function generatePracticeMenu(logs: PracticeLog[], availableMinutes = 60)
       return { discipline: stat.discipline, reason, priority: lowSuccessBonus + weaknessBonus + lowRecentBonus };
     })
     .sort((a, b) => b.priority - a.priority)
-    .slice(0, Math.min(3, attempts));
+    .slice(0, attempts);
 
   const baseCount = Math.floor(attempts / priorities.length);
   const extraAttempts = attempts % priorities.length;
