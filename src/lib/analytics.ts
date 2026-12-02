@@ -205,7 +205,7 @@ export function getRecommendedDisciplines(logs: PracticeLog[]) {
   return weakness.length > 0 ? weakness.slice(0, 2).map((item) => item.discipline) : DISCIPLINES.slice(0, 2);
 }
 
-export const PRACTICE_MINUTES_PER_ATTEMPT = 8;
+export const PRACTICE_MINUTES_PER_ATTEMPT = 7.5;
 
 export function generatePracticeMenu(logs: PracticeLog[], availableMinutes = 60): PracticeMenuItem[] {
   const attempts = Math.floor(availableMinutes / PRACTICE_MINUTES_PER_ATTEMPT);
