@@ -1305,7 +1305,7 @@ function PracticeTrendCharts({ logs, expanded }: { logs: PracticeLog[]; expanded
                 <PracticeTrendChart label={t("scoreTrend")} attempts={attempts} metric="score" expanded={expanded} scoreMaximum={STANDARD_SCORES[discipline]}
                   keepPerfectTick={discipline === "Cards"}
                   tighterScoreRange={discipline === "Names" || discipline === "Numbers"}
-                  preferredScoreRange={discipline === "Words" ? [40, 50] : discipline === "International Names" ? [15, 25] : undefined} color={DISCIPLINE_COLORS[discipline]} />
+                  preferredScoreRange={discipline === "Cards" ? [40, 52] : discipline === "Words" ? [40, 50] : discipline === "International Names" ? [15, 25] : undefined} color={DISCIPLINE_COLORS[discipline]} />
               </div>
             </article>
           );
@@ -1364,13 +1364,13 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
   const magnitude = 10 ** Math.floor(Math.log10(targetStep));
   const step = ([1, 2, 5, 10].find((factor) => factor * magnitude >= targetStep) ?? 10) * magnitude;
   const typicalRange = preferredScoreRange && recorded.length > 0
-    ? { lower: Math.max(0, Math.min(preferredScoreRange[0], Math.floor(max) - 2)), upper: Math.max(preferredScoreRange[1], Math.ceil(max)), binWidth: 1 }
+    ? { lower: keepPerfectTick ? preferredScoreRange[0] : Math.max(0, Math.min(preferredScoreRange[0], Math.floor(max) - 2)), upper: Math.max(preferredScoreRange[1], Math.ceil(max)), binWidth: 1 }
     : getTypicalTrendRange(recorded, isTime, scoreMaximum, tighterScoreRange);
   const focused = showFullRange ? null : typicalRange;
   const fullLower = isTime ? Math.floor(min / step) * step : 0;
   const lower = focused?.lower ?? fullLower;
   const upper = (keepPerfectTick ? scoreMaximum : focused?.upper) ?? (isTime ? Math.max(fullLower + step * 2, Math.ceil(max / step) * step) : scoreMaximum ?? Math.max(1, max));
-  const intervals = isTime ? Math.round((upper - lower) / step) : 5;
+  const intervals = isTime ? Math.round((upper - lower) / step) : focused && keepPerfectTick ? (upper - lower) / 2 : 5;
   const outside = (value: number) => value < lower || value > upper;
   let ticks = Array.from({ length: focused && isTime ? 0 : intervals + 1 }, (_, index) => {
     const delta = index * (upper - lower) / intervals;
@@ -1384,6 +1384,7 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
     const last = Math.floor(upper / tickStep);
     ticks = Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => (first + index) * tickStep);
   }
+  if (keepPerfectTick && !focused) ticks = [upper, 40, 30, 20, 10, 0];
   const hasBelowRange = recorded.some(outside);
   const chartHeight = expanded ? "h-64" : "h-36";
   const x = (index: number) => attempts.length === 1 ? "50%" : `${2 + index / (attempts.length - 1) * 96}%`;
