@@ -1317,6 +1317,8 @@ function PracticeTrendChart({ label, attempts, metric, color }: {
     return typeof value === "number" && Number.isFinite(value) && (metric === "time" ? value > 0 : value >= 0) ? value : null;
   });
   const maximum = Math.max(1, ...values.map((value) => value ?? 0));
+  const x = (index: number) => attempts.length === 1 ? "50%" : `${index / (attempts.length - 1) * 100}%`;
+  const y = (value: number) => `${(1 - value / maximum) * 100}%`;
   return (
     <figure className="min-w-0">
       <figcaption className="mb-1 text-sm font-semibold">{label}</figcaption>
@@ -1326,16 +1328,26 @@ function PracticeTrendChart({ label, attempts, metric, color }: {
             <div aria-hidden="true" className="flex h-24 flex-col justify-between text-[10px] tabular-nums text-zinc-500">
               <span>{maximum}</span><span>0</span>
             </div>
-            <div className="flex h-24 min-w-0 flex-1 items-end gap-px border-b border-zinc-300 dark:border-zinc-600">
-              {attempts.map((log, index) => {
-                const value = values[index];
-                return value === null ? <span key={log.id} className="flex-1" /> : (
-                  <span key={log.id} role="img" aria-label={`${log.date} · ${label} ${value}`} title={`${log.date} · ${label} ${value}`}
-                    className="min-w-0 max-w-5 flex-1 rounded-t-sm"
-                    style={{ backgroundColor: color, height: `max(2px, ${value / maximum * 100}%)` }} />
+            <svg className="h-24 min-w-0 flex-1 overflow-visible border-b border-zinc-300 dark:border-zinc-600" role="group" aria-label={label}>
+              <line x1="0" x2="100%" y1="50%" y2="50%" className="stroke-zinc-200 dark:stroke-zinc-700" strokeDasharray="3 3" />
+              {values.map((value, index) => {
+                const previous = values[index - 1];
+                return value === null || previous == null ? null : (
+                  <line key={attempts[index].id} x1={x(index - 1)} y1={y(previous)} x2={x(index)} y2={y(value)}
+                    stroke={color} strokeWidth="2" strokeLinecap="round" />
                 );
               })}
-            </div>
+              {attempts.map((log, index) => {
+                const value = values[index];
+                if (value === null) return null;
+                const pointLabel = `${log.date} · ${label} ${value}`;
+                return (
+                  <circle key={log.id} role="img" aria-label={pointLabel} cx={x(index)} cy={y(value)} r="2.5" fill={color}>
+                    <title>{pointLabel}</title>
+                  </circle>
+                );
+              })}
+            </svg>
           </div>
           <div className="mt-1 flex justify-between text-[10px] tabular-nums text-zinc-500">
             <span>{formatDisplayDate(attempts[0].date)}</span><span>{formatDisplayDate(attempts[attempts.length - 1].date)}</span>
