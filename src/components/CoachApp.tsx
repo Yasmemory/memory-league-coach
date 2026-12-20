@@ -412,6 +412,7 @@ const translations = {
     performanceTrend: "タイム・スコアの推移",
     latestChartAttempts: "種目ごとに直近50件まで表示",
     timeTrend: "タイム（秒）",
+    fasterUp: "上ほど速い",
     scoreTrend: "スコア",
     logList: "ログ一覧",
     practiceLogs: "練習ログ",
@@ -531,6 +532,7 @@ const translations = {
     performanceTrend: "Time and score trends",
     latestChartAttempts: "Up to 50 recent attempts per discipline",
     timeTrend: "Time (seconds)",
+    fasterUp: "Faster at the top",
     scoreTrend: "Score",
     logList: "Logs",
     practiceLogs: "Practice Logs",
@@ -1316,25 +1318,44 @@ function PracticeTrendChart({ label, attempts, metric, color }: {
     const value = log[metric];
     return typeof value === "number" && Number.isFinite(value) && (metric === "time" ? value > 0 : value >= 0) ? value : null;
   });
-  const maximum = Math.max(1, ...values.map((value) => value ?? 0));
-  const x = (index: number) => attempts.length === 1 ? "50%" : `${index / (attempts.length - 1) * 100}%`;
-  const y = (value: number) => `${(1 - value / maximum) * 100}%`;
+  const recorded = values.filter((value): value is number => value !== null);
+  const min = recorded.length ? Math.min(...recorded) : 0;
+  const max = recorded.length ? Math.max(...recorded) : 1;
+  const isTime = metric === "time";
+  const step = isTime ? Math.max(0.5, Math.ceil((max - min) / 2) / 2) : Math.max(1, Math.ceil((max - min) / 4));
+  const lower = Math.max(0, Math.floor(min / step) * step);
+  const upper = Math.max(lower + step * 4, Math.ceil(max / step) * step);
+  const ticks = Array.from({ length: 5 }, (_, index) => {
+    const fraction = index / 4;
+    return isTime ? lower + fraction * (upper - lower) : upper - fraction * (upper - lower);
+  });
+  const x = (index: number) => attempts.length === 1 ? "50%" : `${2 + index / (attempts.length - 1) * 96}%`;
+  const y = (value: number) => {
+    const fraction = (value - lower) / (upper - lower);
+    return `${5 + (isTime ? fraction : 1 - fraction) * 90}%`;
+  };
   return (
     <figure className="min-w-0">
-      <figcaption className="mb-1 text-sm font-semibold">{label}</figcaption>
+      <figcaption className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-semibold">{label}{isTime && <span className="text-xs font-normal text-zinc-600 dark:text-zinc-300">{t("fasterUp")}</span>}</figcaption>
       {values.every((value) => value === null) ? <p className="text-xs text-zinc-500">{t("insufficientData")}</p> : (
         <>
           <div className="flex gap-2">
-            <div aria-hidden="true" className="flex h-24 flex-col justify-between text-[10px] tabular-nums text-zinc-500">
-              <span>{maximum}</span><span>0</span>
+            <div aria-hidden="true" className="relative h-36 w-10 shrink-0 text-right text-xs tabular-nums text-zinc-600 dark:text-zinc-300">
+              {ticks.map((tick) => (
+                <span key={tick} className="absolute right-0 -translate-y-1/2" style={{ top: y(tick) }}>
+                  {Number(tick.toFixed(2))}
+                </span>
+              ))}
             </div>
-            <svg className="h-24 min-w-0 flex-1 overflow-visible border-b border-zinc-300 dark:border-zinc-600" role="group" aria-label={label}>
-              <line x1="0" x2="100%" y1="50%" y2="50%" className="stroke-zinc-200 dark:stroke-zinc-700" strokeDasharray="3 3" />
+            <svg className="h-36 min-w-0 flex-1 overflow-visible rounded bg-zinc-50 dark:bg-zinc-900" role="group" aria-label={label}>
+              {ticks.map((tick) => (
+                <line key={tick} x1="0" x2="100%" y1={y(tick)} y2={y(tick)} className="stroke-zinc-200 dark:stroke-zinc-700" />
+              ))}
               {values.map((value, index) => {
                 const previous = values[index - 1];
                 return value === null || previous == null ? null : (
                   <line key={attempts[index].id} x1={x(index - 1)} y1={y(previous)} x2={x(index)} y2={y(value)}
-                    stroke={color} strokeWidth="2" strokeLinecap="round" />
+                    stroke={color} strokeWidth="2.5" strokeLinecap="round" />
                 );
               })}
               {attempts.map((log, index) => {
@@ -1342,14 +1363,14 @@ function PracticeTrendChart({ label, attempts, metric, color }: {
                 if (value === null) return null;
                 const pointLabel = `${log.date} · ${label} ${value}`;
                 return (
-                  <circle key={log.id} role="img" aria-label={pointLabel} cx={x(index)} cy={y(value)} r="2.5" fill={color}>
+                  <circle key={log.id} role="img" aria-label={pointLabel} cx={x(index)} cy={y(value)} r="3" fill={color}>
                     <title>{pointLabel}</title>
                   </circle>
                 );
               })}
             </svg>
           </div>
-          <div className="mt-1 flex justify-between text-[10px] tabular-nums text-zinc-500">
+          <div className="mt-2 flex justify-between pl-12 text-xs tabular-nums text-zinc-600 dark:text-zinc-300">
             <span>{formatDisplayDate(attempts[0].date)}</span><span>{formatDisplayDate(attempts[attempts.length - 1].date)}</span>
           </div>
         </>
