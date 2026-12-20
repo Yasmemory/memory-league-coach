@@ -55,7 +55,7 @@ import {
 import { ROUTE_DISCIPLINES, routeIdForDiscipline, routesForDiscipline, sortRoutesForSettings, type RouteDiscipline, type RouteInput } from "@/lib/route-api";
 import { useRoutes } from "@/hooks/use-routes";
 
-type View = "dashboard" | "practice" | "analytics" | "opponents" | "match-plan" | "weekly-review" | "settings" | "import";
+type View = "logs" | "dashboard" | "practice" | "analytics" | "opponents" | "match-plan" | "weekly-review" | "settings" | "import";
 type NumberInputValue = number | "";
 type EventFilter = Discipline | "all";
 type PeriodFilter = "all" | "7" | "30" | "90" | "custom" | `month:${string}`;
@@ -366,6 +366,7 @@ function useOpponents() {
 const navItems: { href: string; labelKey: TranslationKey; view: View }[] = [
   { href: "/dashboard", labelKey: "dashboard", view: "dashboard" },
   { href: "/analytics", labelKey: "analytics", view: "analytics" },
+  { href: "/logs", labelKey: "allLogs", view: "logs" },
   { href: "/practice", labelKey: "practiceAndImport", view: "practice" },
   { href: "/opponents", labelKey: "opponents", view: "opponents" },
   { href: "/match-plan", labelKey: "matchPlan", view: "match-plan" },
@@ -408,6 +409,10 @@ const translations = {
     noLogsInPeriod: "この期間のログがありません。",
     eventAnalysis: "各種目分析",
     allLogs: "全ログ一覧",
+    performanceTrend: "タイム・スコアの推移",
+    latestChartAttempts: "種目ごとに直近50件まで表示",
+    timeTrend: "タイム（秒）",
+    scoreTrend: "スコア",
     logList: "ログ一覧",
     practiceLogs: "練習ログ",
     date: "日付",
@@ -523,6 +528,10 @@ const translations = {
     noLogsInPeriod: "No logs in this period.",
     eventAnalysis: "Discipline Analysis",
     allLogs: "All Logs",
+    performanceTrend: "Time and score trends",
+    latestChartAttempts: "Up to 50 recent attempts per discipline",
+    timeTrend: "Time (seconds)",
+    scoreTrend: "Score",
     logList: "Logs",
     practiceLogs: "Practice Logs",
     date: "Date",
@@ -741,6 +750,7 @@ export function CoachApp({ view }: { view: View }) {
     practice: <Practice officialTournaments={officialTournamentsState.officialTournaments} officialTournamentsLoading={officialTournamentsState.loading} practiceLogs={practiceLogs} routesState={routesState} />,
     import: <ImportPage officialTournaments={officialTournamentsState.officialTournaments} onSaved={practiceLogs.refresh} />,
     analytics: <Analytics officialTournaments={officialTournamentsState.officialTournaments} practiceLogs={practiceLogs} routesState={routesState} />,
+    logs: <Analytics logOnly officialTournaments={officialTournamentsState.officialTournaments} practiceLogs={practiceLogs} routesState={routesState} />,
     opponents: <Opponents opponentsState={opponentsState} />,
     "match-plan": <MatchPlan data={normalizedData} setData={setData} opponentsState={opponentsState} />,
     "weekly-review": <WeeklyReview practiceLogs={practiceLogs} />,
@@ -1236,19 +1246,112 @@ function ImportPage({ officialTournaments, onSaved }: { officialTournaments: Off
   );
 }
 
-function Analytics({ officialTournaments, practiceLogs, routesState }: { officialTournaments: OfficialTournament[]; practiceLogs: ReturnType<typeof usePracticeLogs>; routesState: ReturnType<typeof useRoutes> }) {
+const defaultAnalyticsFilters = {
+  modeFilter: "all" as LogMode | "all",
+  officialTournamentFilter: "all" as string,
+  selectedEvent: "all" as EventFilter,
+  period: "all" as PeriodFilter,
+  customFrom: "" as string,
+  customTo: "" as string,
+  routeFilter: "all" as AnalyticsRouteFilter,
+  selfRatingFilter: "all" as AnalyticsSelfRatingFilter,
+};
+
+function useAnalyticsFilters() {
+  const [filters, setFilters] = useState(defaultAnalyticsFilters);
+  const storageKey = "memory-league-coach:analytics-filters";
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const stored = window.sessionStorage.getItem(storageKey);
+        if (stored) setFilters({ ...defaultAnalyticsFilters, ...JSON.parse(stored) });
+      } catch { /* Use defaults when session storage is unavailable. */ }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  function updateFilters(changes: Partial<typeof defaultAnalyticsFilters>) {
+    const next = { ...filters, ...changes };
+    setFilters(next);
+    try {
+      window.sessionStorage.setItem(storageKey, JSON.stringify(next));
+    } catch { /* The current page can still use the filters. */ }
+  }
+
+  return { filters, updateFilters };
+}
+
+function PracticeTrendCharts({ logs }: { logs: PracticeLog[] }) {
+  const t = useT();
+  return (
+    <section className="mt-5">
+      <h3 className="font-bold">{t("performanceTrend")}</h3>
+      <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">{t("latestChartAttempts")}</p>
+      <div className="grid gap-3 lg:grid-cols-2">
+        {DISCIPLINES.map((discipline) => {
+          const attempts = logs.filter((log) => log.discipline === discipline)
+            .sort((left, right) => right.date.localeCompare(left.date)).slice(0, 50).reverse();
+          if (attempts.length === 0) return null;
+          return (
+            <article key={discipline} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+              <DisciplineBadge discipline={discipline} />
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <PracticeTrendChart label={t("timeTrend")} attempts={attempts} metric="time" color={DISCIPLINE_COLORS[discipline]} />
+                <PracticeTrendChart label={t("scoreTrend")} attempts={attempts} metric="score" color={DISCIPLINE_COLORS[discipline]} />
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function PracticeTrendChart({ label, attempts, metric, color }: {
+  label: string; attempts: PracticeLog[]; metric: "time" | "score"; color: string;
+}) {
+  const t = useT();
+  const values = attempts.map((log) => {
+    const value = log[metric];
+    return typeof value === "number" && Number.isFinite(value) && (metric === "time" ? value > 0 : value >= 0) ? value : null;
+  });
+  const maximum = Math.max(1, ...values.map((value) => value ?? 0));
+  return (
+    <figure className="min-w-0">
+      <figcaption className="mb-1 text-sm font-semibold">{label}</figcaption>
+      {values.every((value) => value === null) ? <p className="text-xs text-zinc-500">{t("insufficientData")}</p> : (
+        <>
+          <div className="flex gap-2">
+            <div aria-hidden="true" className="flex h-24 flex-col justify-between text-[10px] tabular-nums text-zinc-500">
+              <span>{maximum}</span><span>0</span>
+            </div>
+            <div className="flex h-24 min-w-0 flex-1 items-end gap-px border-b border-zinc-300 dark:border-zinc-600">
+              {attempts.map((log, index) => {
+                const value = values[index];
+                return value === null ? <span key={log.id} className="flex-1" /> : (
+                  <span key={log.id} role="img" aria-label={`${log.date} · ${label} ${value}`} title={`${log.date} · ${label} ${value}`}
+                    className="min-w-0 max-w-5 flex-1 rounded-t-sm"
+                    style={{ backgroundColor: color, height: `max(2px, ${value / maximum * 100}%)` }} />
+                );
+              })}
+            </div>
+          </div>
+          <div className="mt-1 flex justify-between text-[10px] tabular-nums text-zinc-500">
+            <span>{formatDisplayDate(attempts[0].date)}</span><span>{formatDisplayDate(attempts[attempts.length - 1].date)}</span>
+          </div>
+        </>
+      )}
+    </figure>
+  );
+}
+
+function Analytics({ officialTournaments, practiceLogs, routesState, logOnly = false }: { logOnly?: boolean; officialTournaments: OfficialTournament[]; practiceLogs: ReturnType<typeof usePracticeLogs>; routesState: ReturnType<typeof useRoutes> }) {
   const t = useT();
   const { logs, loading, error } = practiceLogs;
-  const [view, setView] = useState<"analysis" | "logs">("analysis");
   const [openLogControl, setOpenLogControl] = useState<"filters" | "ratings" | null>(null);
-  const [modeFilter, setModeFilter] = useState<LogMode | "all">("all");
-  const [officialTournamentFilter, setOfficialTournamentFilter] = useState<string | "all" | "unset">("all");
-  const [selectedEvent, setSelectedEvent] = useState<EventFilter>("all");
-  const [period, setPeriod] = useState<PeriodFilter>("all");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
-  const [routeFilter, setRouteFilter] = useState<AnalyticsRouteFilter>("all");
-  const [selfRatingFilter, setSelfRatingFilter] = useState<AnalyticsSelfRatingFilter>("all");
+  const { filters, updateFilters } = useAnalyticsFilters();
+  const { modeFilter, officialTournamentFilter, selectedEvent, period, customFrom, customTo, routeFilter, selfRatingFilter } = filters;
   const [ratingUpdateId, setRatingUpdateId] = useState<string | null>(null);
   const [ratingError, setRatingError] = useState("");
 
@@ -1281,23 +1384,15 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
   };
 
   return (
-    <Page title={t("analytics")} subtitle="">
-      <div role="group" aria-label={t("analytics")} className="flex flex-wrap gap-2">
-        {(["analysis", "logs"] as const).map((item) => (
-          <button key={item} type="button" aria-pressed={view === item} onClick={() => setView(item)}
-            className={`rounded-md border px-4 py-2 text-sm font-semibold ${view === item ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950" : "bg-white dark:bg-zinc-900"}`}>
-            {t(item === "analysis" ? "analytics" : "allLogs")}
-          </button>
-        ))}
-      </div>
+    <Page title={t(logOnly ? "allLogs" : "analytics")} subtitle="">
       {loading && <Panel title={t("analytics")}><p className="text-sm text-zinc-600 dark:text-zinc-300">読み込み中...</p></Panel>}
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
       {ratingError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{ratingError}</p>}
       {!loading && !error && (
-        <Panel title={view === "analysis" ? t("eventAnalysis") : t("allLogs")} headerActions={
+        <Panel title={!logOnly ? t("eventAnalysis") : t("allLogs")} headerActions={
           <div className="flex flex-wrap gap-2">
             <div className="flex flex-wrap items-center gap-2">
-        <FilterButtons disciplineDots label={t("discipline")} items={[{ value: "all", label: t("allDisciplines") }, ...DISCIPLINES.map((discipline) => ({ value: discipline, label: discipline }))]} value={selectedEvent} onChange={(value) => { setSelectedEvent(value as EventFilter); setRouteFilter("all"); }} />
+        <FilterButtons disciplineDots label={t("discipline")} items={[{ value: "all", label: t("allDisciplines") }, ...DISCIPLINES.map((discipline) => ({ value: discipline, label: discipline }))]} value={selectedEvent} onChange={(value) => { updateFilters({ selectedEvent: value as EventFilter, routeFilter: "all" }); }} />
               <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-md border" aria-label={t("filters")} title={t("filters")} aria-expanded={openLogControl === "filters"} aria-controls="analytics-log-filters" onClick={() => setOpenLogControl(openLogControl === "filters" ? null : "filters")}>
                 <span aria-hidden="true" className="grid gap-1">
                   <span className="h-0.5 w-4 rounded-full bg-current" />
@@ -1310,21 +1405,21 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
           </div>
         }>
           <div id="analytics-log-filters" hidden={openLogControl !== "filters"} className="mb-4 rounded-lg border border-zinc-200 px-3 pb-3">
-            <FilterButtons label={t("period")} items={[{ value: "all", label: t("allPeriod") }, { value: "7", label: "7日" }, { value: "30", label: "30日" }, { value: "90", label: "90日" }, ...months.map((month) => ({ value: `month:${month}`, label: formatMonth(month) })), { value: "custom", label: t("custom") }]} value={period} onChange={(value) => setPeriod(value as PeriodFilter)} />
-            {period === "custom" && <div className="mt-3 grid gap-3 sm:grid-cols-2"><Field label={t("startDate")}><input className="input" type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} /></Field><Field label={t("endDate")}><input className="input" type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} /></Field></div>}
-            <FilterButtons label={t("mode")} items={[{ value: "all", label: "All" }, ...LOG_MODES.map((mode) => ({ value: mode, label: getModeLabel(mode) }))]} value={modeFilter} onChange={(value) => setModeFilter(value as LogMode | "all")} />
+            <FilterButtons label={t("period")} items={[{ value: "all", label: t("allPeriod") }, { value: "7", label: "7日" }, { value: "30", label: "30日" }, { value: "90", label: "90日" }, ...months.map((month) => ({ value: `month:${month}`, label: formatMonth(month) })), { value: "custom", label: t("custom") }]} value={period} onChange={(value) => updateFilters({ period: value as PeriodFilter })} />
+            {period === "custom" && <div className="mt-3 grid gap-3 sm:grid-cols-2"><Field label={t("startDate")}><input className="input" type="date" value={customFrom} onChange={(event) => updateFilters({ customFrom: event.target.value })} /></Field><Field label={t("endDate")}><input className="input" type="date" value={customTo} onChange={(event) => updateFilters({ customTo: event.target.value })} /></Field></div>}
+            <FilterButtons label={t("mode")} items={[{ value: "all", label: "All" }, ...LOG_MODES.map((mode) => ({ value: mode, label: getModeLabel(mode) }))]} value={modeFilter} onChange={(value) => updateFilters({ modeFilter: value as LogMode | "all" })} />
             {modeFilter === "official" && (
               <FilterButtons
                 label={t("officialTournament")}
                 items={[{ value: "all", label: t("officialTournamentAll") }, { value: "unset", label: t("officialTournamentUnset") }, ...officialTournaments.map((tournament) => ({ value: tournament.id, label: tournament.name }))]}
                 value={officialTournamentFilter}
-                onChange={(value) => setOfficialTournamentFilter(value)}
+                onChange={(value) => updateFilters({ officialTournamentFilter: value })}
               />
             )}
             {routeFilterVisible && (
               <div className="mt-4 max-w-md">
                 <Field label={t("route")}>
-                  <select className="input" disabled={routesState.loading || Boolean(routesState.error)} value={routeFilter} onChange={(event) => setRouteFilter(event.target.value)}>
+                  <select className="input" disabled={routesState.loading || Boolean(routesState.error)} value={routeFilter} onChange={(event) => updateFilters({ routeFilter: event.target.value })}>
                     <option value="all">{t("all")}</option>
                     <option value="unassigned">{t("unassigned")}</option>
                     {routeOptions.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}
@@ -1334,7 +1429,7 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
                 </Field>
               </div>
             )}
-            <FilterButtons label={t("selfRating")} items={[{ value: "all", label: t("all") }, { value: "unrated", label: t("notRated") }, { value: "good", label: "○" }, { value: "neutral", label: "▲" }, { value: "bad", label: "×" }]} value={selfRatingFilter} onChange={(value) => setSelfRatingFilter(value as AnalyticsSelfRatingFilter)} />
+            <FilterButtons label={t("selfRating")} items={[{ value: "all", label: t("all") }, { value: "unrated", label: t("notRated") }, { value: "good", label: "○" }, { value: "neutral", label: "▲" }, { value: "bad", label: "×" }]} value={selfRatingFilter} onChange={(value) => updateFilters({ selfRatingFilter: value as AnalyticsSelfRatingFilter })} />
           </div>
           <div id="analytics-log-ratings" hidden={openLogControl !== "ratings"} className="mb-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -1342,10 +1437,13 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
             <div className="rounded-lg border border-zinc-200 bg-white p-4 text-center text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"><div className="text-sm font-bold">{t("notRated")}</div><div className="mt-1 text-lg font-bold">{selfRatingBreakdown.unrated}</div></div>
           </div>
           </div>
-          {view === "analysis" && filteredLogs.length > 0 && (
-            <EventStatsGrid stats={selectedStats ? [selectedStats] : eventCards} windows={selectedWindows} />
+          {!logOnly && filteredLogs.length > 0 && (
+            <>
+              <EventStatsGrid stats={selectedStats ? [selectedStats] : eventCards} windows={selectedWindows} />
+              <PracticeTrendCharts logs={filteredLogs} />
+            </>
           )}
-          {view === "analysis" && routeFilterVisible && !routesState.loading && !routesState.error && (
+          {!logOnly && routeFilterVisible && !routesState.loading && !routesState.error && (
             <section className="mt-5">
               <h3 className="mb-2 font-bold">{t("routeAnalysis")}</h3>
               {routeAnalysis.length === 0 ? <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("noLogsInPeriod")}</p> : (
@@ -1374,10 +1472,10 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
               )}
             </section>
           )}
-          {view === "analysis" && filteredLogs.length === 0 && (!routeFilterVisible || routeAnalysis.length > 0) && (
+          {!logOnly && filteredLogs.length === 0 && (!routeFilterVisible || routeAnalysis.length > 0) && (
             <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("noLogsInPeriod")}</p>
           )}
-          {view === "logs" && (filteredLogs.length === 0
+          {logOnly && (filteredLogs.length === 0
             ? <p className="text-sm text-zinc-600">{t("noLogsInPeriod")}</p>
             : <LogList logs={filteredLogs} officialTournaments={officialTournaments} onSelfRatingChange={updateAnalyticsSelfRating} selfRatingUpdatingId={ratingUpdateId} />)}
         </Panel>
