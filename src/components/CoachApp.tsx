@@ -3,7 +3,7 @@ import { isPerfectPracticeLog, STANDARD_SCORES } from "@/lib/perfect";
 
 import Link from "next/link";
 import Image from "next/image";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useState } from "react";
 import {
   buildMatchPlan,
   calculateEventStats,
@@ -1351,6 +1351,7 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
 }) {
   const t = useT();
   const [showFullRange, setShowFullRange] = useState(false);
+  const lineClipId = useId();
   const values = attempts.map((log) => {
     const value = log[metric];
     return typeof value === "number" && Number.isFinite(value) && (metric === "time" ? value > 0 : value >= 0 && (scoreMaximum === undefined || value <= scoreMaximum)) ? value : null;
@@ -1414,13 +1415,20 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
               {ticks.map((tick) => (
                 <line key={tick} x1="0" x2="100%" y1={y(tick)} y2={y(tick)} className="stroke-zinc-200 dark:stroke-zinc-700" />
               ))}
-              {values.map((value, index) => {
-                const previous = values[index - 1];
-                return value === null || previous == null || outside(value) || outside(previous) ? null : (
-                  <line key={attempts[index].id} x1={x(index - 1)} y1={y(previous)} x2={x(index)} y2={y(value)}
-                    stroke={color} strokeWidth="2.5" strokeLinecap="round" />
-                );
-              })}
+              <defs>
+                <clipPath id={lineClipId}>
+                  <rect x="-1%" y="0" width="102%" height={focused ? "104%" : "100%"} />
+                </clipPath>
+              </defs>
+              <g clipPath={`url(#${lineClipId})`}>
+                {values.map((value, index) => {
+                  const previous = values[index - 1];
+                  return value === null || previous == null || (outside(value) && outside(previous)) ? null : (
+                    <line key={attempts[index].id} x1={x(index - 1)} y1={y(previous)} x2={x(index)} y2={y(value)}
+                      stroke={color} strokeWidth="2.5" strokeLinecap="round" />
+                  );
+                })}
+              </g>
               {attempts.map((log, index) => {
                 const value = values[index];
                 if (value === null || outside(value)) return null;
