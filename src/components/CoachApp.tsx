@@ -365,9 +365,8 @@ function useOpponents() {
 
 const navItems: { href: string; labelKey: TranslationKey; view: View }[] = [
   { href: "/dashboard", labelKey: "dashboard", view: "dashboard" },
-  { href: "/practice", labelKey: "practiceInput", view: "practice" },
-  { href: "/import", labelKey: "import", view: "import" },
   { href: "/analytics", labelKey: "analytics", view: "analytics" },
+  { href: "/practice", labelKey: "practiceAndImport", view: "practice" },
   { href: "/opponents", labelKey: "opponents", view: "opponents" },
   { href: "/match-plan", labelKey: "matchPlan", view: "match-plan" },
   { href: "/weekly-review", labelKey: "weeklyReview", view: "weekly-review" },
@@ -378,6 +377,7 @@ const translations = {
   ja: {
     dashboard: "ダッシュボード",
     practiceInput: "ログ入力",
+    practiceAndImport: "ログ入力・インポート",
     import: "インポート",
     analytics: "分析",
     opponents: "対戦相手",
@@ -491,6 +491,7 @@ const translations = {
   en: {
     dashboard: "Dashboard",
     practiceInput: "Log Input",
+    practiceAndImport: "Log Input & Import",
     import: "Import",
     analytics: "Analytics",
     opponents: "Opponents",
@@ -734,7 +735,7 @@ export function CoachApp({ view }: { view: View }) {
 
   const normalizedData = { ...data, logs: practiceLogs.logs, tournaments: tournamentsState.tournaments, officialTournaments: officialTournamentsState.officialTournaments, opponents: opponentsState.opponents };
   const content = {
-    dashboard: <Dashboard data={normalizedData} opponent={nextOpponent} practiceLogs={practiceLogs} tournamentsState={tournamentsState} routesState={routesState} />,
+    dashboard: <Dashboard data={normalizedData} opponent={nextOpponent} practiceLogs={practiceLogs} tournamentsState={tournamentsState} />,
     practice: <Practice officialTournaments={officialTournamentsState.officialTournaments} officialTournamentsLoading={officialTournamentsState.loading} practiceLogs={practiceLogs} routesState={routesState} />,
     import: <ImportPage officialTournaments={officialTournamentsState.officialTournaments} onSaved={practiceLogs.refresh} />,
     analytics: <Analytics officialTournaments={officialTournamentsState.officialTournaments} practiceLogs={practiceLogs} routesState={routesState} />,
@@ -762,7 +763,7 @@ export function CoachApp({ view }: { view: View }) {
           </div>
           <nav className="flex gap-2 overflow-x-auto pb-1">
             {navItems.map((item) => (
-              <Link key={item.href} href={item.href} className={`whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition ${view === item.view ? "bg-zinc-950 text-white" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"}`}>
+              <Link key={item.href} href={item.href} className={`whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition ${(view === item.view || (view === "import" && item.view === "practice")) ? "bg-zinc-950 text-white" : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950"}`}>
                 {t(item.labelKey)}
               </Link>
             ))}
@@ -775,21 +776,9 @@ export function CoachApp({ view }: { view: View }) {
   );
 }
 
-function Dashboard({ data, opponent, practiceLogs, tournamentsState, routesState }: { data: CoachData; opponent?: Opponent; practiceLogs: ReturnType<typeof usePracticeLogs>; tournamentsState: ReturnType<typeof useTournaments>; routesState: ReturnType<typeof useRoutes> }) {
+function Dashboard({ data, opponent, practiceLogs, tournamentsState }: { data: CoachData; opponent?: Opponent; practiceLogs: ReturnType<typeof usePracticeLogs>; tournamentsState: ReturnType<typeof useTournaments> }) {
   const t = useT();
-  const [notice, setNotice] = useState("");
   const { logs, loading, error } = practiceLogs;
-
-  const addLog = async (log: Omit<PracticeLog, "id">) => {
-    setNotice("");
-    try {
-      await practiceLogs.createLog(log);
-      setNotice("保存しました。");
-      return true;
-    } catch {
-      return false;
-    }
-  };
 
   const nextTournament = getNextTournament(data.tournaments ?? []);
   const stats = useMemo(() => getDisciplineStats(logs), [logs]);
@@ -806,7 +795,6 @@ function Dashboard({ data, opponent, practiceLogs, tournamentsState, routesState
 
   return (
     <Page title={t("dashboard")} subtitle="">
-      {notice && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{notice}</p>}
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
       <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
         <Panel title={t("todayPracticeMenu")}>
@@ -835,7 +823,6 @@ function Dashboard({ data, opponent, practiceLogs, tournamentsState, routesState
           {tournamentsState.loading ? <p className="text-sm text-zinc-600 dark:text-zinc-300">読み込み中...</p> : tournamentsState.error ? <p className="text-sm font-semibold text-rose-700 dark:text-rose-200">{tournamentsState.error}</p> : upcomingTournaments.length === 0 ? <p className="text-sm text-zinc-600">{t("noUpcomingTournaments")}</p> : <TournamentList tournaments={upcomingTournaments} nextTournamentId={nextTournament?.id} />}
         </Panel>
       </div>
-      <Panel title={t("practiceInput")}><DailyLogForm officialTournaments={data.officialTournaments ?? []} routesState={routesState} onAdd={addLog} /></Panel>
       <div className="grid gap-4 lg:grid-cols-3">
         <Metric label={t("recentTrend")} value={loading ? "--" : `${trend.attempts}回`} detail={loading ? t("recent7Days") : t("recent7Days")} />
         <Metric label={t("nextOpponent")} value={opponent?.name ?? t("unset")} detail={t("matchPlan")} />
@@ -883,6 +870,21 @@ function TournamentCard({ tournament, isNext }: { tournament: Tournament; isNext
       {tournament.goal && <p className={`mt-3 text-sm font-semibold ${isNext ? "text-white" : "text-zinc-800"}`}>目標: {tournament.goal}</p>}
       {tournament.memo && <p className={`mt-2 text-sm ${isNext ? "text-zinc-200" : "text-zinc-600"}`}>{tournament.memo}</p>}
     </article>
+  );
+}
+
+function PracticeNavigation({ active }: { active: "practice" | "import" }) {
+  const t = useT();
+  const links = [{ view: "practice", label: t("practiceInput") }, { view: "import", label: t("import") }] as const;
+  return (
+    <nav aria-label={t("practiceAndImport")} className="flex flex-wrap gap-2">
+      {links.map(({ view, label }) => (
+        <Link key={view} href={`/${view}`} aria-current={active === view ? "page" : undefined}
+          className={`rounded-md border px-3 py-2 text-sm font-semibold ${active === view ? "border-zinc-950 bg-zinc-950 text-white" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100"}`}>
+          {label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -941,6 +943,7 @@ function Practice({ officialTournaments, officialTournamentsLoading, practiceLog
 
   return (
     <Page title={t("practiceInput")} subtitle="">
+      <PracticeNavigation active="practice" />
       <Panel title={t("practiceInput")}><DailyLogForm officialTournaments={officialTournaments} officialTournamentsLoading={officialTournamentsLoading} routesState={routesState} onAdd={addLog} /></Panel>
       {notice && <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{notice}</p>}
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">{error}</p>}
@@ -1153,7 +1156,8 @@ function ImportPage({ officialTournaments, onSaved }: { officialTournaments: Off
   };
 
   return (
-    <Page title="インポート" subtitle="Memory Leagueの結果画面からコピーしたテキストを貼り付けて取り込みます。MVPでは手入力がメイン導線です。">
+    <Page title={t("import")} subtitle="">
+      <PracticeNavigation active="import" />
       <Panel title={t("import")}>
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_180px]">
           <Field label="モード"><select className="input" value={mode} onChange={(event) => setMode(event.target.value as LogMode)}>{LOG_MODES.map((item) => <option key={item} value={item}>{getModeLabel(item)}</option>)}</select></Field>
@@ -1759,7 +1763,7 @@ function LogTable({
   const editInputClass = "h-9 w-full min-w-0 rounded-md border border-zinc-300 bg-white px-2 text-sm outline-none focus:border-zinc-950";
   return (
     <div className="overflow-x-auto rounded-lg border border-zinc-200">
-      <table className="w-full min-w-[1050px] table-fixed divide-y divide-zinc-200 text-left">
+      <table className={`w-full table-fixed divide-y divide-zinc-200 text-left ${canEdit ? "min-w-[1050px]" : "min-w-[900px]"}`}>
         <colgroup>
           <col className="w-24" />
           <col className="w-20" />
@@ -1769,12 +1773,12 @@ function LogTable({
           <col className="w-28" />
           <col className="w-20" />
           <col />
-          <col className="w-36" />
+          {canEdit && <col className="w-36" />}
         </colgroup>
         <thead className="bg-zinc-50 text-xs font-bold text-zinc-500">
           <tr>
             {[t("date"), "Mode", t("discipline"), "Score", "Time", t("route"), t("selfRating"), t("memo")].map((header) => <th key={header} className="px-2 py-2">{header}</th>)}
-            <th className="sticky right-0 z-10 bg-zinc-50 px-3 py-2 text-zinc-600 shadow-[-1px_0_0_#e4e4e7] dark:bg-zinc-900 dark:text-zinc-300">{t("actions")}</th>
+            {canEdit && <th className="sticky right-0 z-10 bg-zinc-50 px-3 py-2 text-zinc-600 shadow-[-1px_0_0_#e4e4e7] dark:bg-zinc-900 dark:text-zinc-300">{t("actions")}</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-100 bg-white">
@@ -1829,18 +1833,16 @@ function LogTable({
                   {isEditing ? (
                     <textarea className={`${editInputClass} min-h-16 resize-y whitespace-pre-wrap py-2`} value={draft.memo} onChange={(event) => onDraftChange({ ...draft, memo: event.target.value })} aria-label={t("memo")} rows={2} />
                   ) : (
-                    <div className="msa-memo-scroll max-w-full overflow-x-auto whitespace-nowrap text-zinc-800 dark:text-zinc-200" title={log.memo || undefined} tabIndex={log.memo ? 0 : undefined} aria-label={log.memo ? t("memo") : undefined}>{log.memo || "-"}</div>
+                    <div className="msa-memo-scroll w-full overflow-x-auto whitespace-pre text-zinc-800 dark:text-zinc-200" title={log.memo || undefined} tabIndex={log.memo ? 0 : undefined} aria-label={log.memo ? t("memo") : undefined}>{log.memo || "-"}</div>
                   )}
                 </td>
-                <td className={`${cellClass} sticky right-0 z-[1] bg-white text-zinc-900 shadow-[-1px_0_0_#e4e4e7] dark:bg-zinc-900 dark:text-zinc-100`}>
+                {canEdit && <td className={`${cellClass} sticky right-0 z-[1] bg-white text-zinc-900 shadow-[-1px_0_0_#e4e4e7] dark:bg-zinc-900 dark:text-zinc-100`}>
                   {isEditing ? (
                     <div className="flex gap-2"><button onClick={() => onSave(log.id)} className="rounded-md bg-zinc-950 px-3 py-1.5 text-sm font-semibold text-white">{t("save")}</button><button onClick={onCancel} className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-semibold hover:bg-white">{t("cancel")}</button></div>
-                  ) : canEdit ? (
-                    <div className="flex gap-2"><button onClick={() => onEdit?.(log)} className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-semibold hover:bg-white">{t("edit")}</button><button onClick={() => onDelete?.(log.id)} className="rounded-md border border-rose-300 px-3 py-1.5 text-sm font-semibold text-rose-700 hover:bg-rose-50">{t("delete")}</button></div>
                   ) : (
-                    <span className="text-zinc-400">-</span>
+                    <div className="flex gap-2"><button onClick={() => onEdit?.(log)} className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm font-semibold hover:bg-white">{t("edit")}</button><button onClick={() => onDelete?.(log.id)} className="rounded-md border border-rose-300 px-3 py-1.5 text-sm font-semibold text-rose-700 hover:bg-rose-50">{t("delete")}</button></div>
                   )}
-                </td>
+                </td>}
               </tr>
             );
           })}
@@ -1856,12 +1858,12 @@ function formatDisplayDate(date: string) {
 
 function EventStatsGrid({ stats }: { stats: ReturnType<typeof getDisciplineStats> }) {
   const t = useT();
-  return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("attempts")} value={`${item.attempts}回`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("perfectRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("bestScore")} value={record(item.bestScore)} /><BestTimeMetric perfect={item.bestTimePerfect} all={item.bestTimeAll} /></div></div>)}</div>;
+  return <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-3" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-sm"><MiniMetric label={t("attempts")} value={`${item.attempts}回`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("perfectRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("bestScore")} value={record(item.bestScore)} /><BestTimeMetric perfect={item.bestTimePerfect} all={item.bestTimeAll} /></div></div>)}</div>;
 }
 
 function DisciplineWindowGrid({ data }: { data: ReturnType<typeof getDisciplineWindowStats> }) {
   const t = useT();
-  return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-4 grid gap-3 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-4"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-3 grid grid-cols-2 gap-2 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("perfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><BestTimeMetric perfect={window.bestTimePerfect} all={window.bestTimeAll} /></div></div>)}</div></section>)}</div>;
+  return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-3" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-2.5"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("perfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><BestTimeMetric perfect={window.bestTimePerfect} all={window.bestTimeAll} /></div></div>)}</div></section>)}</div>;
 }
 
 function FilterButtons({ label, items, value, onChange }: { label: string; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
