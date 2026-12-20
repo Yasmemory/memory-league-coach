@@ -9,6 +9,7 @@ import {
   calculateEventStats,
   daysUntil,
   generatePracticeMenu,
+  PRACTICE_MINUTES_PER_ATTEMPT,
   getAnalyticsFilterState,
   getAvailableMonths,
   getDisciplineStats,
@@ -391,6 +392,9 @@ const translations = {
     nextOpponent: "次の対戦相手",
     unset: "未設定",
     todayTotal: "今日の合計",
+    availablePracticeTime: "練習できる時間",
+    reviewIncluded: "振り返り込み",
+    minutesUnit: "分",
     recentRecords: "最近の記録",
     filters: "フィルタ",
     allDisciplines: "全種目",
@@ -501,6 +505,9 @@ const translations = {
     nextOpponent: "Next Opponent",
     unset: "Not Set",
     todayTotal: "Today's Total",
+    availablePracticeTime: "Available practice time",
+    reviewIncluded: "Review included",
+    minutesUnit: " min",
     recentRecords: "Recent Records",
     filters: "Filters",
     allDisciplines: "All Disciplines",
@@ -787,7 +794,10 @@ function Dashboard({ data, opponent, practiceLogs, tournamentsState, routesState
   const nextTournament = getNextTournament(data.tournaments ?? []);
   const stats = useMemo(() => getDisciplineStats(logs), [logs]);
   const trend = useMemo(() => getRecentTrend(logs), [logs]);
-  const practiceMenu = useMemo(() => generatePracticeMenu(logs), [logs]);
+  const [availableMinutes, setAvailableMinutes] = useState(60);
+  const practiceMenu = useMemo(() => generatePracticeMenu(logs, availableMinutes), [logs, availableMinutes]);
+  const totalAttempts = practiceMenu.reduce((sum, item) => sum + item.count, 0);
+  const estimatedTime = `${totalAttempts * PRACTICE_MINUTES_PER_ATTEMPT}${t("minutesUnit")}`;
   const latest = useMemo(() => logs.slice(0, 5), [logs]);
   const upcomingTournaments = sortTournaments(data.tournaments ?? []).filter((tournament) => {
     const remaining = daysUntil(tournament.date);
@@ -800,6 +810,17 @@ function Dashboard({ data, opponent, practiceLogs, tournamentsState, routesState
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
       <div className="grid gap-5 xl:grid-cols-[1.35fr_1fr]">
         <Panel title={t("todayPracticeMenu")}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+            <label className="flex items-center gap-2">
+              {t("availablePracticeTime")}
+              <select className="rounded-md border px-2 py-1" value={availableMinutes} onChange={(event) => setAvailableMinutes(Number(event.target.value))}>
+                {[30, 45, 60].map((minutes) => (
+                  <option key={minutes} value={minutes}>{minutes}{t("minutesUnit")}</option>
+                ))}
+              </select>
+            </label>
+            {!loading && <span>{estimatedTime}（{t("reviewIncluded")}）</span>}
+          </div>
           {loading ? <p className="text-sm text-zinc-600 dark:text-zinc-300">読み込み中...</p> : <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
             {practiceMenu.map((item) => (
               <div key={item.discipline} className="rounded-lg border bg-white p-3" style={getDisciplineCardStyle(item.discipline)}>
@@ -818,7 +839,7 @@ function Dashboard({ data, opponent, practiceLogs, tournamentsState, routesState
       <div className="grid gap-4 lg:grid-cols-3">
         <Metric label={t("recentTrend")} value={loading ? "--" : `${trend.attempts}回`} detail={loading ? t("recent7Days") : t("recent7Days")} />
         <Metric label={t("nextOpponent")} value={opponent?.name ?? t("unset")} detail={t("matchPlan")} />
-        <Metric label={t("todayTotal")} value={loading ? "--" : `${practiceMenu.reduce((sum, item) => sum + item.count, 0)}回`} detail={t("todayPracticeMenu")} />
+        <Metric label={t("todayTotal")} value={loading ? "--" : `${totalAttempts}回`} detail={loading ? t("todayPracticeMenu") : `${estimatedTime}（${t("reviewIncluded")}）`} />
       </div>
       <Panel title={t("recentRecords")}>{loading ? <p className="text-sm text-zinc-600 dark:text-zinc-300">読み込み中...</p> : <LogList logs={latest} officialTournaments={data.officialTournaments ?? []} />}</Panel>
       <Panel title={t("analytics")}>{loading ? <p className="text-sm text-zinc-600 dark:text-zinc-300">読み込み中...</p> : <StatsGrid stats={stats} />}</Panel>
