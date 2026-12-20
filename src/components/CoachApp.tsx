@@ -1303,9 +1303,9 @@ function PracticeTrendCharts({ logs, expanded }: { logs: PracticeLog[]; expanded
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <PracticeTrendChart label={t("timeTrend")} attempts={attempts} metric="time" expanded={expanded} color={DISCIPLINE_COLORS[discipline]} />
                 <PracticeTrendChart label={t("scoreTrend")} attempts={attempts} metric="score" expanded={expanded} scoreMaximum={STANDARD_SCORES[discipline]}
-                  keepPerfectTick={discipline === "Cards"}
-                  tighterScoreRange={discipline === "Names" || discipline === "Numbers"}
-                  preferredScoreRange={discipline === "Cards" ? [40, 52] : discipline === "Words" ? [40, 50] : discipline === "International Names" ? [15, 25] : undefined} color={DISCIPLINE_COLORS[discipline]} />
+                  keepPerfectTick={discipline === "Cards" || discipline === "Numbers"}
+                  tighterScoreRange={discipline === "Names"}
+                  preferredScoreRange={discipline === "Cards" ? [40, 52] : discipline === "Numbers" ? [70, 80] : discipline === "Words" ? [40, 50] : discipline === "International Names" ? [15, 25] : undefined} color={DISCIPLINE_COLORS[discipline]} />
               </div>
             </article>
           );
@@ -1384,7 +1384,7 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
     const last = Math.floor(upper / tickStep);
     ticks = Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => (first + index) * tickStep);
   }
-  if (keepPerfectTick && !focused) ticks = [upper, 40, 30, 20, 10, 0];
+  if (keepPerfectTick && !focused && upper === 52) ticks = [upper, 40, 30, 20, 10, 0];
   const hasBelowRange = recorded.some(outside);
   const chartHeight = expanded ? "h-64" : "h-36";
   const x = (index: number) => attempts.length === 1 ? "50%" : `${2 + index / (attempts.length - 1) * 96}%`;
