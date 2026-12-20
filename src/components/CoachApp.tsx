@@ -1302,7 +1302,9 @@ function PracticeTrendCharts({ logs, expanded }: { logs: PracticeLog[]; expanded
               <DisciplineBadge discipline={discipline} />
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <PracticeTrendChart label={t("timeTrend")} attempts={attempts} metric="time" expanded={expanded} color={DISCIPLINE_COLORS[discipline]} />
-                <PracticeTrendChart label={t("scoreTrend")} attempts={attempts} metric="score" expanded={expanded} scoreMaximum={STANDARD_SCORES[discipline]} color={DISCIPLINE_COLORS[discipline]} />
+                <PracticeTrendChart label={t("scoreTrend")} attempts={attempts} metric="score" expanded={expanded} scoreMaximum={STANDARD_SCORES[discipline]}
+                  keepPerfectTick={discipline === "Cards"}
+                  tighterScoreRange={discipline === "International Names" || discipline === "Names" || discipline === "Numbers" || discipline === "Words"} color={DISCIPLINE_COLORS[discipline]} />
               </div>
             </article>
           );
@@ -1312,7 +1314,7 @@ function PracticeTrendCharts({ logs, expanded }: { logs: PracticeLog[]; expanded
   );
 }
 
-function getTypicalTrendRange(values: number[], isTime: boolean, scoreMaximum?: number) {
+function getTypicalTrendRange(values: number[], isTime: boolean, scoreMaximum?: number, tighterScoreRange = false) {
   if (values.length < 5) return null;
   const sorted = [...values].sort((a, b) => a - b);
   const quartile = (fraction: number) => sorted[Math.floor((sorted.length - 1) * fraction)];
@@ -1331,19 +1333,20 @@ function getTypicalTrendRange(values: number[], isTime: boolean, scoreMaximum?: 
   const max = sorted[sorted.length - 1];
   const lower = isTime
     ? Math.max(0, Math.min(modeBin - 1, Math.floor(min / binWidth)) * binWidth)
-    : Math.max(0, (modeBin - 2) * binWidth);
+    : Math.max(0, (modeBin - (tighterScoreRange ? 1 : 2)) * binWidth);
   const upper = isTime
     ? (modeBin + 3) * binWidth
-    : Math.min(scoreMaximum ?? Infinity, Math.max(modeBin + 2, Math.ceil(max / binWidth)) * binWidth);
+    : Math.min(scoreMaximum ?? Infinity, Math.max(modeBin + (tighterScoreRange ? 1 : 2), Math.ceil(max / binWidth)) * binWidth);
   const inside = values.filter((value) => value >= lower && value <= upper).length;
-  const fullWidth = max - min;
-  return count >= 2 && inside < values.length && inside >= values.length * 0.6 && upper - lower <= fullWidth * 0.85
+  const fullWidth = tighterScoreRange ? scoreMaximum ?? max : max - min;
+  const meaningfulZoom = tighterScoreRange ? lower > 0 || upper < fullWidth : inside < values.length;
+  return count >= 2 && meaningfulZoom && inside >= values.length * 0.6 && upper - lower > 0 && upper - lower <= fullWidth * 0.85
     ? { lower, upper, binWidth }
     : null;
 }
 
-function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMaximum }: {
-  label: string; attempts: PracticeLog[]; metric: "time" | "score"; color: string; expanded: boolean; scoreMaximum?: number;
+function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMaximum, keepPerfectTick = false, tighterScoreRange = false }: {
+  label: string; attempts: PracticeLog[]; metric: "time" | "score"; color: string; expanded: boolean; scoreMaximum?: number; keepPerfectTick?: boolean; tighterScoreRange?: boolean;
 }) {
   const t = useT();
   const [showFullRange, setShowFullRange] = useState(false);
@@ -1359,11 +1362,11 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
   const targetStep = Math.max(0.5, (max - min) / 4);
   const magnitude = 10 ** Math.floor(Math.log10(targetStep));
   const step = ([1, 2, 5, 10].find((factor) => factor * magnitude >= targetStep) ?? 10) * magnitude;
-  const typicalRange = getTypicalTrendRange(recorded, isTime, scoreMaximum);
+  const typicalRange = getTypicalTrendRange(recorded, isTime, scoreMaximum, tighterScoreRange);
   const focused = showFullRange ? null : typicalRange;
   const fullLower = isTime ? Math.floor(min / step) * step : 0;
   const lower = focused?.lower ?? fullLower;
-  const upper = focused?.upper ?? (isTime ? Math.max(fullLower + step * 2, Math.ceil(max / step) * step) : scoreMaximum ?? Math.max(1, max));
+  const upper = (keepPerfectTick ? scoreMaximum : focused?.upper) ?? (isTime ? Math.max(fullLower + step * 2, Math.ceil(max / step) * step) : scoreMaximum ?? Math.max(1, max));
   const intervals = isTime ? Math.round((upper - lower) / step) : 4;
   const outside = (value: number) => value < lower || value > upper;
   let ticks = Array.from({ length: focused ? 0 : intervals + 1 }, (_, index) => {
@@ -1378,6 +1381,11 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
     const last = Math.floor(upper / tickStep);
     ticks = Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => (first + index) * tickStep);
   }
+  if (focused && keepPerfectTick && scoreMaximum !== undefined) {
+    const clearance = (upper - lower) / 12;
+    ticks = [...ticks.filter((tick) => scoreMaximum - tick > clearance), scoreMaximum];
+  }
+  const hasBelowRange = recorded.some(outside);
   const chartHeight = expanded ? "h-64" : "h-36";
   const x = (index: number) => attempts.length === 1 ? "50%" : `${2 + index / (attempts.length - 1) * 96}%`;
   const y = (value: number) => {
@@ -1422,7 +1430,7 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
                   );
                 })}
               </g>
-              {focused && (
+              {hasBelowRange && (
                 <svg aria-hidden="true" x="0" y="100%" width="100%" height="8" viewBox="0 0 120 8" preserveAspectRatio="none">
                   <path d="M0 2 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 M0 6 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0" fill="none" className="stroke-zinc-400 dark:stroke-zinc-500" vectorEffect="non-scaling-stroke" />
                 </svg>
@@ -1440,7 +1448,7 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
               })}
             </svg>
           </div>
-          <div className={`flex justify-between pl-12 text-xs tabular-nums text-zinc-600 dark:text-zinc-300 ${focused ? "mt-7" : "mt-2"}`}>
+          <div className={`flex justify-between pl-12 text-xs tabular-nums text-zinc-600 dark:text-zinc-300 ${hasBelowRange ? "mt-7" : "mt-2"}`}>
             <span>{formatDisplayDate(attempts[0].date)}</span><span>{formatDisplayDate(attempts[attempts.length - 1].date)}</span>
           </div>
         </>
