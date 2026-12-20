@@ -56,7 +56,7 @@ test("Analytics self rating uses one value button and a compact menu", () => {
 
 test("Best Time Perfect and All share one metric card", () => {
   assert.match(coachAppSource, /function BestTimeMetric/);
-  assert.match(coachAppSource, /<dt[^>]*>Perfect<\/dt><dd>\{display\(perfect\)\}<\/dd>/);
+  assert.match(coachAppSource, /<dt[^>]*>PF<\/dt><dd>\{display\(perfect\)\}<\/dd>/);
   assert.match(coachAppSource, /<dt[^>]*>All<\/dt><dd>\{display\(all\)\}<\/dd>/);
 });
 
