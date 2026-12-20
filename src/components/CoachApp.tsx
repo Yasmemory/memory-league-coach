@@ -1,5 +1,5 @@
 "use client";
-import { isPerfectPracticeLog } from "@/lib/perfect";
+import { isPerfectPracticeLog, STANDARD_SCORES } from "@/lib/perfect";
 
 import Link from "next/link";
 import Image from "next/image";
@@ -1284,13 +1284,13 @@ function useAnalyticsFilters() {
   return { filters, updateFilters };
 }
 
-function PracticeTrendCharts({ logs }: { logs: PracticeLog[] }) {
+function PracticeTrendCharts({ logs, expanded }: { logs: PracticeLog[]; expanded: boolean }) {
   const t = useT();
   return (
     <section className="mt-5">
       <h3 className="font-bold">{t("performanceTrend")}</h3>
       <p className="mb-3 text-xs text-zinc-500 dark:text-zinc-400">{t("latestChartAttempts")}</p>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className={expanded ? "grid gap-3" : "grid gap-3 lg:grid-cols-2"}>
         {DISCIPLINES.map((discipline) => {
           const attempts = logs.filter((log) => log.discipline === discipline)
             .sort((left, right) => right.date.localeCompare(left.date)).slice(0, 50).reverse();
@@ -1299,8 +1299,8 @@ function PracticeTrendCharts({ logs }: { logs: PracticeLog[] }) {
             <article key={discipline} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
               <DisciplineBadge discipline={discipline} />
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <PracticeTrendChart label={t("timeTrend")} attempts={attempts} metric="time" color={DISCIPLINE_COLORS[discipline]} />
-                <PracticeTrendChart label={t("scoreTrend")} attempts={attempts} metric="score" color={DISCIPLINE_COLORS[discipline]} />
+                <PracticeTrendChart label={t("timeTrend")} attempts={attempts} metric="time" expanded={expanded} color={DISCIPLINE_COLORS[discipline]} />
+                <PracticeTrendChart label={t("scoreTrend")} attempts={attempts} metric="score" expanded={expanded} scoreMaximum={STANDARD_SCORES[discipline]} color={DISCIPLINE_COLORS[discipline]} />
               </div>
             </article>
           );
@@ -1310,25 +1310,29 @@ function PracticeTrendCharts({ logs }: { logs: PracticeLog[] }) {
   );
 }
 
-function PracticeTrendChart({ label, attempts, metric, color }: {
-  label: string; attempts: PracticeLog[]; metric: "time" | "score"; color: string;
+function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMaximum }: {
+  label: string; attempts: PracticeLog[]; metric: "time" | "score"; color: string; expanded: boolean; scoreMaximum?: number;
 }) {
   const t = useT();
   const values = attempts.map((log) => {
     const value = log[metric];
-    return typeof value === "number" && Number.isFinite(value) && (metric === "time" ? value > 0 : value >= 0) ? value : null;
+    return typeof value === "number" && Number.isFinite(value) && (metric === "time" ? value > 0 : value >= 0 && (scoreMaximum === undefined || value <= scoreMaximum)) ? value : null;
   });
   const recorded = values.filter((value): value is number => value !== null);
   const min = recorded.length ? Math.min(...recorded) : 0;
   const max = recorded.length ? Math.max(...recorded) : 1;
   const isTime = metric === "time";
-  const step = isTime ? Math.max(0.5, Math.ceil((max - min) / 2) / 2) : Math.max(1, Math.ceil((max - min) / 4));
-  const lower = Math.max(0, Math.floor(min / step) * step);
-  const upper = Math.max(lower + step * 4, Math.ceil(max / step) * step);
-  const ticks = Array.from({ length: 5 }, (_, index) => {
-    const fraction = index / 4;
-    return isTime ? lower + fraction * (upper - lower) : upper - fraction * (upper - lower);
+  const targetStep = Math.max(0.5, (max - min) / 4);
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
+  const step = ([1, 2, 5, 10].find((factor) => factor * magnitude >= targetStep) ?? 10) * magnitude;
+  const lower = isTime ? Math.floor(min / step) * step : 0;
+  const upper = isTime ? Math.max(lower + step * 2, Math.ceil(max / step) * step) : scoreMaximum ?? Math.max(1, max);
+  const intervals = isTime ? Math.round((upper - lower) / step) : 4;
+  const ticks = Array.from({ length: intervals + 1 }, (_, index) => {
+    const delta = index * (upper - lower) / intervals;
+    return isTime ? lower + delta : upper - delta;
   });
+  const chartHeight = expanded ? "h-64" : "h-36";
   const x = (index: number) => attempts.length === 1 ? "50%" : `${2 + index / (attempts.length - 1) * 96}%`;
   const y = (value: number) => {
     const fraction = (value - lower) / (upper - lower);
@@ -1340,14 +1344,14 @@ function PracticeTrendChart({ label, attempts, metric, color }: {
       {values.every((value) => value === null) ? <p className="text-xs text-zinc-500">{t("insufficientData")}</p> : (
         <>
           <div className="flex gap-2">
-            <div aria-hidden="true" className="relative h-36 w-10 shrink-0 text-right text-xs tabular-nums text-zinc-600 dark:text-zinc-300">
+            <div aria-hidden="true" className={`relative ${chartHeight} w-10 shrink-0 text-right text-xs tabular-nums text-zinc-600 dark:text-zinc-300`}>
               {ticks.map((tick) => (
                 <span key={tick} className="absolute right-0 -translate-y-1/2" style={{ top: y(tick) }}>
                   {Number(tick.toFixed(2))}
                 </span>
               ))}
             </div>
-            <svg className="h-36 min-w-0 flex-1 overflow-visible rounded bg-zinc-50 dark:bg-zinc-900" role="group" aria-label={label}>
+            <svg className={`${chartHeight} min-w-0 flex-1 overflow-visible rounded bg-zinc-50 dark:bg-zinc-900`} role="group" aria-label={label}>
               {ticks.map((tick) => (
                 <line key={tick} x1="0" x2="100%" y1={y(tick)} y2={y(tick)} className="stroke-zinc-200 dark:stroke-zinc-700" />
               ))}
@@ -1473,7 +1477,7 @@ function Analytics({ officialTournaments, practiceLogs, routesState, logOnly = f
           {!logOnly && filteredLogs.length > 0 && (
             <>
               <EventStatsGrid stats={selectedStats ? [selectedStats] : eventCards} windows={selectedWindows} />
-              <PracticeTrendCharts logs={filteredLogs} />
+              <PracticeTrendCharts logs={filteredLogs} expanded={selectedEvent !== "all"} />
             </>
           )}
           {!logOnly && routeFilterVisible && !routesState.loading && !routesState.error && (
