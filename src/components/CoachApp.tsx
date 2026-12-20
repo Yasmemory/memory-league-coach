@@ -454,6 +454,7 @@ const translations = {
     resetSample: "端末設定を初期化",
     successRate: "成功率",
     perfectRate: "パーフェクト率",
+    shortPerfectRate: "PF率",
     averageTime: "平均タイム",
     averageScore: "平均スコア",
     stability: "安定度",
@@ -568,6 +569,7 @@ const translations = {
     resetSample: "Reset Local Settings",
     successRate: "Success rate",
     perfectRate: "Perfect rate",
+    shortPerfectRate: "PF rate",
     averageTime: "Average Time",
     averageScore: "Average Score",
     stability: "Stability",
@@ -1237,6 +1239,7 @@ function ImportPage({ officialTournaments, onSaved }: { officialTournaments: Off
 function Analytics({ officialTournaments, practiceLogs, routesState }: { officialTournaments: OfficialTournament[]; practiceLogs: ReturnType<typeof usePracticeLogs>; routesState: ReturnType<typeof useRoutes> }) {
   const t = useT();
   const { logs, loading, error } = practiceLogs;
+  const [openLogControl, setOpenLogControl] = useState<"filters" | "ratings" | null>(null);
   const [modeFilter, setModeFilter] = useState<LogMode | "all">("all");
   const [officialTournamentFilter, setOfficialTournamentFilter] = useState<string | "all" | "unset">("all");
   const [selectedEvent, setSelectedEvent] = useState<EventFilter>("all");
@@ -1281,63 +1284,63 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
       {loading && <Panel title={t("analytics")}><p className="text-sm text-zinc-600 dark:text-zinc-300">読み込み中...</p></Panel>}
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
       {ratingError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{ratingError}</p>}
-      <Panel title={t("filters")}>
-        <FilterButtons label={t("discipline")} items={[{ value: "all", label: t("allDisciplines") }, ...DISCIPLINES.map((discipline) => ({ value: discipline, label: discipline }))]} value={selectedEvent} onChange={(value) => { setSelectedEvent(value as EventFilter); setRouteFilter("all"); }} />
-        <FilterButtons label={t("period")} items={[{ value: "all", label: t("allPeriod") }, { value: "7", label: "7日" }, { value: "30", label: "30日" }, { value: "90", label: "90日" }, ...months.map((month) => ({ value: `month:${month}`, label: formatMonth(month) })), { value: "custom", label: t("custom") }]} value={period} onChange={(value) => setPeriod(value as PeriodFilter)} />
-        {period === "custom" && <div className="mt-3 grid gap-3 sm:grid-cols-2"><Field label={t("startDate")}><input className="input" type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} /></Field><Field label={t("endDate")}><input className="input" type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} /></Field></div>}
-        <FilterButtons label={t("mode")} items={[{ value: "all", label: "All" }, ...LOG_MODES.map((mode) => ({ value: mode, label: getModeLabel(mode) }))]} value={modeFilter} onChange={(value) => setModeFilter(value as LogMode | "all")} />
-        {modeFilter === "official" && (
-          <FilterButtons
-            label={t("officialTournament")}
-            items={[{ value: "all", label: t("officialTournamentAll") }, { value: "unset", label: t("officialTournamentUnset") }, ...officialTournaments.map((tournament) => ({ value: tournament.id, label: tournament.name }))]}
-            value={officialTournamentFilter}
-            onChange={(value) => setOfficialTournamentFilter(value)}
-          />
-        )}
-        {routeFilterVisible && (
-          <div className="mt-4 max-w-md">
-            <Field label={t("route")}>
-              <select className="input" disabled={routesState.loading || Boolean(routesState.error)} value={routeFilter} onChange={(event) => setRouteFilter(event.target.value)}>
-                <option value="all">{t("all")}</option>
-                <option value="unassigned">{t("unassigned")}</option>
-                {routeOptions.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}
-              </select>
-              {routesState.loading && <span className="text-xs text-zinc-500 dark:text-zinc-400">{t("loadingRoutes")}</span>}
-              {routesState.error && <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">{t("routeLoadFailed")}</span>}
-            </Field>
-          </div>
-        )}
-        <FilterButtons label={t("selfRating")} items={[{ value: "all", label: t("all") }, { value: "unrated", label: t("notRated") }, { value: "good", label: "○" }, { value: "neutral", label: "▲" }, { value: "bad", label: "×" }]} value={selfRatingFilter} onChange={(value) => setSelfRatingFilter(value as AnalyticsSelfRatingFilter)} />
-      </Panel>
-      {!loading && !error && (
-        <Panel title={t("selfRatingBreakdown")}>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {(["good", "neutral", "bad"] as const).map((rating) => <div key={rating} className="rounded-lg border border-zinc-200 bg-white p-4 text-center text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"><div className="text-2xl font-black">{SELF_RATING_SYMBOLS[rating]}</div><div className="mt-1 text-lg font-bold">{selfRatingBreakdown[rating]}</div></div>)}
-            <div className="rounded-lg border border-zinc-200 bg-white p-4 text-center text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"><div className="text-sm font-bold">{t("notRated")}</div><div className="mt-1 text-lg font-bold">{selfRatingBreakdown.unrated}</div></div>
-          </div>
-        </Panel>
-      )}
       {!loading && !error && routeFilterVisible && !routesState.loading && !routesState.error && (
         <Panel title={t("routeAnalysis")}>
           {routeAnalysis.length === 0 ? <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("noLogsInPeriod")}</p> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{routeAnalysis.map((item) => <article key={item.routeId ?? "unassigned"} className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-900"><div className="font-black">{item.routeName ?? t("unassigned")}</div><div className="mt-3 grid grid-cols-3 gap-2 text-sm"><MiniMetric label={t("logsCount")} value={String(item.count)} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}s`} /></div><div className="mt-3 text-sm font-semibold">○ {item.selfRatings.good} / ▲ {item.selfRatings.neutral} / × {item.selfRatings.bad}</div></article>)}</div>}
         </Panel>
       )}
-      {!loading && !error && filteredLogs.length === 0 ? (
-        <Panel title={t("analytics")}><p className="text-sm text-zinc-600">{t("noLogsInPeriod")}</p></Panel>
-      ) : !loading && !error && selectedEvent === "all" ? (
-        <>
-          <Panel title={t("eventAnalysis")}><EventStatsGrid stats={eventCards} /></Panel>
-          <Panel title={t("allLogs")}><LogList logs={filteredLogs} officialTournaments={officialTournaments} onSelfRatingChange={updateAnalyticsSelfRating} selfRatingUpdatingId={ratingUpdateId} /></Panel>
-        </>
-      ) : !loading && !error ? (
-        <>
-          <Panel title={`${selectedEvent} ${t("eventAnalysis")}`}>
-            <EventStatsGrid stats={selectedStats ? [selectedStats] : []} />
-            <div className="mt-4"><DisciplineWindowGrid data={selectedWindowStats} /></div>
-          </Panel>
-          <Panel title={`${selectedEvent} ${t("logList")}`}><LogList logs={filteredLogs} officialTournaments={officialTournaments} onSelfRatingChange={updateAnalyticsSelfRating} selfRatingUpdatingId={ratingUpdateId} /></Panel>
-        </>
-      ) : null}
+      {!loading && !error && filteredLogs.length > 0 && (
+        <Panel title={selectedStats ? `${selectedEvent} ${t("eventAnalysis")}` : t("eventAnalysis")}>
+          <EventStatsGrid stats={selectedStats ? [selectedStats] : eventCards} />
+          {selectedStats && <div className="mt-4"><DisciplineWindowGrid data={selectedWindowStats} /></div>}
+        </Panel>
+      )}
+      {!loading && !error && (
+        <Panel title={t("allLogs")} headerActions={
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="rounded-md border px-3 py-1.5 text-sm font-semibold" aria-expanded={openLogControl === "filters"} aria-controls="analytics-log-filters" onClick={() => setOpenLogControl(openLogControl === "filters" ? null : "filters")}>{t("filters")}</button>
+            <button type="button" className="rounded-md border px-3 py-1.5 text-sm font-semibold" aria-expanded={openLogControl === "ratings"} aria-controls="analytics-log-ratings" onClick={() => setOpenLogControl(openLogControl === "ratings" ? null : "ratings")}>{t("selfRatingBreakdown")}</button>
+          </div>
+        }>
+          <div id="analytics-log-filters" hidden={openLogControl !== "filters"} className="mb-4 rounded-lg border border-zinc-200 px-3 pb-3">
+            <FilterButtons label={t("discipline")} items={[{ value: "all", label: t("allDisciplines") }, ...DISCIPLINES.map((discipline) => ({ value: discipline, label: discipline }))]} value={selectedEvent} onChange={(value) => { setSelectedEvent(value as EventFilter); setRouteFilter("all"); }} />
+            <FilterButtons label={t("period")} items={[{ value: "all", label: t("allPeriod") }, { value: "7", label: "7日" }, { value: "30", label: "30日" }, { value: "90", label: "90日" }, ...months.map((month) => ({ value: `month:${month}`, label: formatMonth(month) })), { value: "custom", label: t("custom") }]} value={period} onChange={(value) => setPeriod(value as PeriodFilter)} />
+            {period === "custom" && <div className="mt-3 grid gap-3 sm:grid-cols-2"><Field label={t("startDate")}><input className="input" type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} /></Field><Field label={t("endDate")}><input className="input" type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} /></Field></div>}
+            <FilterButtons label={t("mode")} items={[{ value: "all", label: "All" }, ...LOG_MODES.map((mode) => ({ value: mode, label: getModeLabel(mode) }))]} value={modeFilter} onChange={(value) => setModeFilter(value as LogMode | "all")} />
+            {modeFilter === "official" && (
+              <FilterButtons
+                label={t("officialTournament")}
+                items={[{ value: "all", label: t("officialTournamentAll") }, { value: "unset", label: t("officialTournamentUnset") }, ...officialTournaments.map((tournament) => ({ value: tournament.id, label: tournament.name }))]}
+                value={officialTournamentFilter}
+                onChange={(value) => setOfficialTournamentFilter(value)}
+              />
+            )}
+            {routeFilterVisible && (
+              <div className="mt-4 max-w-md">
+                <Field label={t("route")}>
+                  <select className="input" disabled={routesState.loading || Boolean(routesState.error)} value={routeFilter} onChange={(event) => setRouteFilter(event.target.value)}>
+                    <option value="all">{t("all")}</option>
+                    <option value="unassigned">{t("unassigned")}</option>
+                    {routeOptions.map((route) => <option key={route.id} value={route.id}>{route.name}</option>)}
+                  </select>
+                  {routesState.loading && <span className="text-xs text-zinc-500 dark:text-zinc-400">{t("loadingRoutes")}</span>}
+                  {routesState.error && <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">{t("routeLoadFailed")}</span>}
+                </Field>
+              </div>
+            )}
+            <FilterButtons label={t("selfRating")} items={[{ value: "all", label: t("all") }, { value: "unrated", label: t("notRated") }, { value: "good", label: "○" }, { value: "neutral", label: "▲" }, { value: "bad", label: "×" }]} value={selfRatingFilter} onChange={(value) => setSelfRatingFilter(value as AnalyticsSelfRatingFilter)} />
+          </div>
+          <div id="analytics-log-ratings" hidden={openLogControl !== "ratings"} className="mb-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {(["good", "neutral", "bad"] as const).map((rating) => <div key={rating} className="rounded-lg border border-zinc-200 bg-white p-4 text-center text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"><div className="text-2xl font-black">{SELF_RATING_SYMBOLS[rating]}</div><div className="mt-1 text-lg font-bold">{selfRatingBreakdown[rating]}</div></div>)}
+            <div className="rounded-lg border border-zinc-200 bg-white p-4 text-center text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"><div className="text-sm font-bold">{t("notRated")}</div><div className="mt-1 text-lg font-bold">{selfRatingBreakdown.unrated}</div></div>
+          </div>
+          </div>
+          {filteredLogs.length === 0
+            ? <p className="text-sm text-zinc-600">{t("noLogsInPeriod")}</p>
+            : <LogList logs={filteredLogs} officialTournaments={officialTournaments} onSelfRatingChange={updateAnalyticsSelfRating} selfRatingUpdatingId={ratingUpdateId} />}
+        </Panel>
+      )}
     </Page>
   );
 }
@@ -1858,12 +1861,30 @@ function formatDisplayDate(date: string) {
 
 function EventStatsGrid({ stats }: { stats: ReturnType<typeof getDisciplineStats> }) {
   const t = useT();
-  return <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-3" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-sm"><MiniMetric label={t("attempts")} value={`${item.attempts}回`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("perfectRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("bestScore")} value={record(item.bestScore)} /><BestTimeMetric perfect={item.bestTimePerfect} all={item.bestTimeAll} /></div></div>)}</div>;
+  return (
+    <div className="overflow-x-auto">
+      <div className={stats.length > 1 ? "grid min-w-[900px] grid-cols-6 gap-2" : "max-w-44"}>
+        {stats.map((item) => (
+          <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-2" style={getDisciplineCardStyle(item.discipline)}>
+            <DisciplineBadge discipline={item.discipline} />
+            <div className="mt-2 grid gap-1 text-sm">
+              <MiniMetric label={t("attempts")} value={`${item.attempts}回`} compact />
+              <MiniMetric label={t("averageScore")} value={record(item.averageScore)} compact />
+              <MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} compact />
+              <MiniMetric label={t("shortPerfectRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} compact />
+              <MiniMetric label={t("bestScore")} value={record(item.bestScore)} compact />
+              <BestTimeMetric perfect={item.bestTimePerfect} all={item.bestTimeAll} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function DisciplineWindowGrid({ data }: { data: ReturnType<typeof getDisciplineWindowStats> }) {
   const t = useT();
-  return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-3" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-2.5"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("perfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><BestTimeMetric perfect={window.bestTimePerfect} all={window.bestTimeAll} /></div></div>)}</div></section>)}</div>;
+  return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-3" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-2.5"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("shortPerfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><BestTimeMetric perfect={window.bestTimePerfect} all={window.bestTimeAll} /></div></div>)}</div></section>)}</div>;
 }
 
 function FilterButtons({ label, items, value, onChange }: { label: string; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
@@ -1918,8 +1939,16 @@ function Page({ children }: { title: string; subtitle: string; children: React.R
   return <div className="space-y-5">{children}</div>;
 }
 
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm shadow-zinc-100"><h2 className="mb-4 text-lg font-bold">{title}</h2>{children}</section>;
+function Panel({ title, children, headerActions }: { title: string; children: React.ReactNode; headerActions?: React.ReactNode }) {
+  return (
+    <section className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm shadow-zinc-100">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold">{title}</h2>
+        {headerActions}
+      </div>
+      {children}
+    </section>
+  );
 }
 
 function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
@@ -1931,7 +1960,10 @@ function StatsGrid({ stats }: { stats: ReturnType<typeof getDisciplineStats> }) 
   return <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{stats.map((item) => <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-4" style={getDisciplineCardStyle(item.discipline)}><div className="flex items-center justify-between gap-3"><DisciplineBadge discipline={item.discipline} /><span className="text-sm font-semibold">{item.attempts}回</span></div><div className="mt-4 grid grid-cols-2 gap-3 text-sm"><MiniMetric label={t("perfectRate")} value={item.perfectRate == null ? "—" : percent(item.perfectRate)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}秒`} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("stability")} value={percent(item.stability)} /></div></div>)}</div>;
 }
 
-function MiniMetric({ label, value }: { label: string; value: string }) {
+function MiniMetric({ label, value, compact = false }: { label: string; value: string; compact?: boolean }) {
+  if (compact) {
+    return <div className="flex items-baseline justify-between gap-2 rounded-md bg-white px-2 py-1"><div className="text-xs text-zinc-500">{label}</div><div className="font-bold">{value}</div></div>;
+  }
   return <div className="rounded-md bg-white p-3"><div className="text-xs text-zinc-500">{label}</div><div className="mt-1 break-words font-bold">{value}</div></div>;
 }
 
@@ -1942,7 +1974,7 @@ function BestTimeMetric({ perfect, all }: { perfect: number | null; all: number 
     <div className="rounded-md bg-white p-3 dark:bg-zinc-900">
       <div className="text-xs text-zinc-500 dark:text-zinc-400">{t("bestTime")}</div>
       <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 font-bold">
-        <dt className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">Perfect</dt><dd>{display(perfect)}</dd>
+        <dt className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">PF</dt><dd>{display(perfect)}</dd>
         <dt className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">All</dt><dd>{display(all)}</dd>
       </dl>
     </div>
