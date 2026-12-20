@@ -1265,7 +1265,7 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
   const routeOptions = routeFilterVisible ? routesForDiscipline(routesState.routes, selectedEvent) : [];
   const eventCards = useMemo(() => DISCIPLINES.map((discipline) => calculateEventStats(discipline, filteredLogs)), [filteredLogs]);
   const selectedStats = selectedEvent === "all" ? undefined : calculateEventStats(selectedEvent, filteredLogs);
-  const selectedWindowStats = selectedEvent === "all" ? [] : getDisciplineWindowStats(filteredLogs).filter((item) => item.discipline === selectedEvent);
+  const selectedWindows = selectedEvent === "all" ? [] : getDisciplineWindowStats(filteredLogs).find((item) => item.discipline === selectedEvent)?.windows ?? [];
   const updateAnalyticsSelfRating = async (log: PracticeLog, selfRating: SelfRating | null) => {
     setRatingError("");
     setRatingUpdateId(log.id);
@@ -1291,8 +1291,7 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
       )}
       {!loading && !error && filteredLogs.length > 0 && (
         <Panel title={selectedStats ? `${selectedEvent} ${t("eventAnalysis")}` : t("eventAnalysis")}>
-          <EventStatsGrid stats={selectedStats ? [selectedStats] : eventCards} />
-          {selectedStats && <div className="mt-4"><DisciplineWindowGrid data={selectedWindowStats} /></div>}
+          <EventStatsGrid stats={selectedStats ? [selectedStats] : eventCards} windows={selectedWindows} />
         </Panel>
       )}
       {!loading && !error && (
@@ -1867,11 +1866,11 @@ function formatDisplayDate(date: string) {
   return date.replaceAll("-", "/");
 }
 
-function EventStatsGrid({ stats }: { stats: ReturnType<typeof getDisciplineStats> }) {
+function EventStatsGrid({ stats, windows }: { stats: ReturnType<typeof getDisciplineStats>; windows: ReturnType<typeof getDisciplineWindowStats>[number]["windows"] }) {
   const t = useT();
   return (
     <div className="overflow-x-auto">
-      <div className={stats.length > 1 ? "grid min-w-[1050px] grid-cols-6 gap-2" : "max-w-44"}>
+      <div className={windows.length > 0 ? "grid min-w-[920px] grid-cols-5 gap-2" : "grid min-w-[1050px] grid-cols-6 gap-2"}>
         {stats.map((item) => (
           <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-2" style={getDisciplineCardStyle(item.discipline)}>
             <div className="whitespace-nowrap"><DisciplineBadge discipline={item.discipline} /></div>
@@ -1885,14 +1884,25 @@ function EventStatsGrid({ stats }: { stats: ReturnType<typeof getDisciplineStats
             </div>
           </div>
         ))}
+        {windows.map((window) => (
+          <div key={window.size} className="rounded-lg border bg-zinc-50 p-2" style={getDisciplineCardStyle(window.discipline)}>
+            <div className="flex min-h-[26px] flex-wrap items-center gap-x-2 text-xs font-bold">
+              <span>直近{window.size}回</span>
+              {!window.isEnoughData && <span className="text-zinc-500 dark:text-zinc-400">{t("insufficientData")}</span>}
+            </div>
+            <div className="mt-2 grid gap-1 text-sm">
+              <MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} compact />
+              <MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} compact />
+              <MiniMetric label={t("shortPerfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} compact />
+              <MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} compact />
+              <MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} compact />
+              <BestTimeMetric perfect={window.bestTimePerfect} all={window.bestTimeAll} />
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
-}
-
-function DisciplineWindowGrid({ data }: { data: ReturnType<typeof getDisciplineWindowStats> }) {
-  const t = useT();
-  return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-3" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-2.5"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("shortPerfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><BestTimeMetric perfect={window.bestTimePerfect} all={window.bestTimeAll} /></div></div>)}</div></section>)}</div>;
 }
 
 function FilterButtons({ label, items, value, onChange, disciplineDots = false }: { label: string; disciplineDots?: boolean; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
