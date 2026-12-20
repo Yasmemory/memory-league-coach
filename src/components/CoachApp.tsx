@@ -413,6 +413,9 @@ const translations = {
     latestChartAttempts: "種目ごとに直近50件まで表示",
     timeTrend: "タイム（秒）",
     fasterUp: "上ほど速い",
+    typicalRange: "記録が多い範囲",
+    fullRange: "全範囲",
+    outsideChartRange: "表示範囲外",
     scoreTrend: "スコア",
     logList: "ログ一覧",
     practiceLogs: "練習ログ",
@@ -533,6 +536,9 @@ const translations = {
     latestChartAttempts: "Up to 50 recent attempts per discipline",
     timeTrend: "Time (seconds)",
     fasterUp: "Faster at the top",
+    typicalRange: "Typical range",
+    fullRange: "Full range",
+    outsideChartRange: "Outside visible range",
     scoreTrend: "Score",
     logList: "Logs",
     practiceLogs: "Practice Logs",
@@ -1310,10 +1316,35 @@ function PracticeTrendCharts({ logs, expanded }: { logs: PracticeLog[]; expanded
   );
 }
 
+function getTypicalTrendRange(values: number[], scoreMaximum?: number) {
+  if (values.length < 5) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const quartile = (fraction: number) => sorted[Math.floor((sorted.length - 1) * fraction)];
+  const spread = quartile(0.75) - quartile(0.25);
+  const binWidth = spread <= 2 ? 1 : spread <= 4 ? 2 : 5;
+  const counts = new Map<number, number>();
+  for (const value of values) {
+    const bin = Math.floor(value / binWidth);
+    counts.set(bin, (counts.get(bin) ?? 0) + 1);
+  }
+  const medianBin = Math.floor(quartile(0.5) / binWidth);
+  const [modeBin, count] = [...counts].sort(([left, leftCount], [right, rightCount]) =>
+    rightCount - leftCount || Math.abs(left - medianBin) - Math.abs(right - medianBin)
+  )[0];
+  const lower = Math.max(0, (modeBin - 1) * binWidth);
+  const upper = Math.min(scoreMaximum ?? Infinity, (modeBin + 2) * binWidth);
+  const inside = values.filter((value) => value >= lower && value <= upper).length;
+  const fullWidth = sorted[sorted.length - 1] - sorted[0];
+  return count >= 2 && inside >= values.length * 0.6 && fullWidth >= (upper - lower) * 2
+    ? { lower, upper, binWidth }
+    : null;
+}
+
 function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMaximum }: {
   label: string; attempts: PracticeLog[]; metric: "time" | "score"; color: string; expanded: boolean; scoreMaximum?: number;
 }) {
   const t = useT();
+  const [showFullRange, setShowFullRange] = useState(false);
   const values = attempts.map((log) => {
     const value = log[metric];
     return typeof value === "number" && Number.isFinite(value) && (metric === "time" ? value > 0 : value >= 0 && (scoreMaximum === undefined || value <= scoreMaximum)) ? value : null;
@@ -1325,9 +1356,13 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
   const targetStep = Math.max(0.5, (max - min) / 4);
   const magnitude = 10 ** Math.floor(Math.log10(targetStep));
   const step = ([1, 2, 5, 10].find((factor) => factor * magnitude >= targetStep) ?? 10) * magnitude;
-  const lower = isTime ? Math.floor(min / step) * step : 0;
-  const upper = isTime ? Math.max(lower + step * 2, Math.ceil(max / step) * step) : scoreMaximum ?? Math.max(1, max);
-  const intervals = isTime ? Math.round((upper - lower) / step) : 4;
+  const typicalRange = getTypicalTrendRange(recorded, scoreMaximum);
+  const focused = showFullRange ? null : typicalRange;
+  const fullLower = isTime ? Math.floor(min / step) * step : 0;
+  const lower = focused?.lower ?? fullLower;
+  const upper = focused?.upper ?? (isTime ? Math.max(fullLower + step * 2, Math.ceil(max / step) * step) : scoreMaximum ?? Math.max(1, max));
+  const intervals = focused ? Math.max(1, Math.round((upper - lower) / focused.binWidth)) : isTime ? Math.round((upper - lower) / step) : 4;
+  const outside = (value: number) => value < lower || value > upper;
   const ticks = Array.from({ length: intervals + 1 }, (_, index) => {
     const delta = index * (upper - lower) / intervals;
     return isTime ? lower + delta : upper - delta;
@@ -1335,12 +1370,20 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
   const chartHeight = expanded ? "h-64" : "h-36";
   const x = (index: number) => attempts.length === 1 ? "50%" : `${2 + index / (attempts.length - 1) * 96}%`;
   const y = (value: number) => {
-    const fraction = (value - lower) / (upper - lower);
+    const fraction = (Math.max(lower, Math.min(upper, value)) - lower) / (upper - lower);
     return `${5 + (isTime ? fraction : 1 - fraction) * 90}%`;
   };
   return (
     <figure className="min-w-0">
       <figcaption className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-semibold">{label}{isTime && <span className="text-xs font-normal text-zinc-600 dark:text-zinc-300">{t("fasterUp")}</span>}</figcaption>
+      {typicalRange && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+          <span>{t(focused ? "typicalRange" : "fullRange")}</span>
+          <button type="button" aria-pressed={showFullRange} className="rounded border px-2 py-1" onClick={() => setShowFullRange(!showFullRange)}>
+            {t(showFullRange ? "typicalRange" : "fullRange")}
+          </button>
+        </div>
+      )}
       {values.every((value) => value === null) ? <p className="text-xs text-zinc-500">{t("insufficientData")}</p> : (
         <>
           <div className="flex gap-2">
@@ -1359,15 +1402,17 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
                 const previous = values[index - 1];
                 return value === null || previous == null ? null : (
                   <line key={attempts[index].id} x1={x(index - 1)} y1={y(previous)} x2={x(index)} y2={y(value)}
-                    stroke={color} strokeWidth="2.5" strokeLinecap="round" />
+                    stroke={color} strokeWidth="2.5" strokeLinecap="round"
+                    strokeDasharray={outside(previous) || outside(value) ? "4 4" : undefined} />
                 );
               })}
               {attempts.map((log, index) => {
                 const value = values[index];
                 if (value === null) return null;
-                const pointLabel = `${log.date} · ${label} ${value}`;
+                const clipped = outside(value);
+                const pointLabel = `${log.date} · ${label} ${value}${clipped ? ` · ${t("outsideChartRange")}` : ""}`;
                 return (
-                  <circle key={log.id} role="img" aria-label={pointLabel} cx={x(index)} cy={y(value)} r="3" fill={color}>
+                  <circle key={log.id} role="img" aria-label={pointLabel} cx={x(index)} cy={y(value)} r={clipped ? 4 : 3} fill={clipped ? "none" : color} stroke={clipped ? color : undefined} strokeWidth={clipped ? 2 : undefined}>
                     <title>{pointLabel}</title>
                   </circle>
                 );
