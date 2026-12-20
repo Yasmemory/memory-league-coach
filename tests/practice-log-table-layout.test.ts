@@ -6,10 +6,10 @@ const coachAppSource = readFileSync(new URL("../src/components/CoachApp.tsx", im
 const globalCssSource = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
 
 test("Practice log table constrains long memos to a cell-level horizontal scroller", () => {
-  assert.match(coachAppSource, /w-full min-w-\[1050px\] table-fixed/);
-  assert.match(coachAppSource, /msa-memo-scroll max-w-full overflow-x-auto whitespace-nowrap/);
+  assert.match(coachAppSource, /w-full table-fixed[^\n]*min-w-\[1050px\][^\n]*min-w-\[900px\]/);
+  assert.match(coachAppSource, /msa-memo-scroll w-full overflow-x-auto whitespace-pre/);
   assert.match(coachAppSource, /title=\{log\.memo \|\| undefined\}/);
-  assert.match(globalCssSource, /\.msa-memo-scroll:hover/);
+  assert.match(globalCssSource, /\.msa-memo-scroll\s*\{\s*scrollbar-color: rgb\(161 161 170\) transparent/);
   assert.doesNotMatch(coachAppSource, /min-w-56[^\n]*value=\{draft\.memo\}/);
 });
 
@@ -24,7 +24,7 @@ test("Practice log actions use a fixed sticky right column", () => {
 });
 
 test("Practice memo has explicit readable light and dark text colors", () => {
-  assert.match(coachAppSource, /overflow-x-auto whitespace-nowrap[^\n]*text-zinc-800 dark:text-zinc-200/);
+  assert.match(coachAppSource, /overflow-x-auto whitespace-pre[^\n]*text-zinc-800 dark:text-zinc-200/);
 });
 
 test("Log tables abbreviate only the displayed International Names badge", () => {
