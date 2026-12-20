@@ -412,10 +412,8 @@ const translations = {
     performanceTrend: "タイム・スコアの推移",
     latestChartAttempts: "種目ごとに直近50件まで表示",
     timeTrend: "タイム（秒）",
-    fasterUp: "上ほど速い",
-    typicalRange: "記録が多い範囲",
+    typicalRange: "拡大",
     fullRange: "全範囲",
-    outsideChartRange: "拡大表示の範囲外",
     scoreTrend: "スコア",
     logList: "ログ一覧",
     practiceLogs: "練習ログ",
@@ -535,10 +533,8 @@ const translations = {
     performanceTrend: "Time and score trends",
     latestChartAttempts: "Up to 50 recent attempts per discipline",
     timeTrend: "Time (seconds)",
-    fasterUp: "Faster at the top",
-    typicalRange: "Typical range",
+    typicalRange: "Zoom in",
     fullRange: "Full range",
-    outsideChartRange: "Outside the zoomed range",
     scoreTrend: "Score",
     logList: "Logs",
     practiceLogs: "Practice Logs",
@@ -1370,7 +1366,6 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
   const upper = focused?.upper ?? (isTime ? Math.max(fullLower + step * 2, Math.ceil(max / step) * step) : scoreMaximum ?? Math.max(1, max));
   const intervals = isTime ? Math.round((upper - lower) / step) : 4;
   const outside = (value: number) => value < lower || value > upper;
-  const hiddenCount = recorded.filter(outside).length;
   let ticks = Array.from({ length: focused ? 0 : intervals + 1 }, (_, index) => {
     const delta = index * (upper - lower) / intervals;
     return isTime ? lower + delta : upper - delta;
@@ -1391,16 +1386,14 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
   };
   return (
     <figure className="min-w-0">
-      <figcaption className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-semibold">{label}{isTime && <span className="text-xs font-normal text-zinc-600 dark:text-zinc-300">{t("fasterUp")}</span>}</figcaption>
-      {typicalRange && (
-        <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-          <span>{t(focused ? "typicalRange" : "fullRange")}</span>
-          {hiddenCount > 0 && <span className="text-zinc-600 dark:text-zinc-300">{t("outsideChartRange")} ({hiddenCount})</span>}
-          <button type="button" aria-pressed={showFullRange} className="rounded border px-2 py-1" onClick={() => setShowFullRange(!showFullRange)}>
+      <figcaption className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm font-semibold">
+        {label}
+        {typicalRange && (
+          <button type="button" className="rounded border px-2 py-1 text-xs" onClick={() => setShowFullRange(!showFullRange)}>
             {t(showFullRange ? "typicalRange" : "fullRange")}
           </button>
-        </div>
-      )}
+        )}
+      </figcaption>
       {values.every((value) => value === null) ? <p className="text-xs text-zinc-500">{t("insufficientData")}</p> : (
         <>
           <div className="flex gap-2">
@@ -1417,7 +1410,7 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
               ))}
               <defs>
                 <clipPath id={lineClipId}>
-                  <rect x="-1%" y="0" width="102%" height={focused ? "104%" : "100%"} />
+                  <rect x="-1%" y="0" width="102%" height="100%" />
                 </clipPath>
               </defs>
               <g clipPath={`url(#${lineClipId})`}>
@@ -1429,19 +1422,25 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
                   );
                 })}
               </g>
+              {focused && (
+                <svg aria-hidden="true" x="0" y="100%" width="100%" height="8" viewBox="0 0 120 8" preserveAspectRatio="none">
+                  <path d="M0 2 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 M0 6 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0 q2.5 -2 5 0 t5 0" fill="none" className="stroke-zinc-400 dark:stroke-zinc-500" vectorEffect="non-scaling-stroke" />
+                </svg>
+              )}
               {attempts.map((log, index) => {
                 const value = values[index];
-                if (value === null || outside(value)) return null;
+                if (value === null) return null;
+                const below = outside(value);
                 const pointLabel = `${log.date} · ${label} ${value}`;
                 return (
-                  <circle key={log.id} role="img" aria-label={pointLabel} cx={x(index)} cy={y(value)} r="3" fill={color}>
+                  <circle key={log.id} role="img" aria-label={pointLabel} cx={x(index)} cy={below ? "100%" : y(value)} transform={below ? "translate(0 16)" : undefined} r="3" fill={color}>
                     <title>{pointLabel}</title>
                   </circle>
                 );
               })}
             </svg>
           </div>
-          <div className="mt-2 flex justify-between pl-12 text-xs tabular-nums text-zinc-600 dark:text-zinc-300">
+          <div className={`flex justify-between pl-12 text-xs tabular-nums text-zinc-600 dark:text-zinc-300 ${focused ? "mt-7" : "mt-2"}`}>
             <span>{formatDisplayDate(attempts[0].date)}</span><span>{formatDisplayDate(attempts[attempts.length - 1].date)}</span>
           </div>
         </>
