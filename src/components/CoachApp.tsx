@@ -1304,7 +1304,8 @@ function PracticeTrendCharts({ logs, expanded }: { logs: PracticeLog[]; expanded
                 <PracticeTrendChart label={t("timeTrend")} attempts={attempts} metric="time" expanded={expanded} color={DISCIPLINE_COLORS[discipline]} />
                 <PracticeTrendChart label={t("scoreTrend")} attempts={attempts} metric="score" expanded={expanded} scoreMaximum={STANDARD_SCORES[discipline]}
                   keepPerfectTick={discipline === "Cards"}
-                  tighterScoreRange={discipline === "International Names" || discipline === "Names" || discipline === "Numbers" || discipline === "Words"} color={DISCIPLINE_COLORS[discipline]} />
+                  tighterScoreRange={discipline === "Names" || discipline === "Numbers"}
+                  preferredScoreRange={discipline === "Words" ? [40, 50] : discipline === "International Names" ? [15, 25] : undefined} color={DISCIPLINE_COLORS[discipline]} />
               </div>
             </article>
           );
@@ -1345,8 +1346,8 @@ function getTypicalTrendRange(values: number[], isTime: boolean, scoreMaximum?: 
     : null;
 }
 
-function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMaximum, keepPerfectTick = false, tighterScoreRange = false }: {
-  label: string; attempts: PracticeLog[]; metric: "time" | "score"; color: string; expanded: boolean; scoreMaximum?: number; keepPerfectTick?: boolean; tighterScoreRange?: boolean;
+function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMaximum, keepPerfectTick = false, tighterScoreRange = false, preferredScoreRange }: {
+  label: string; attempts: PracticeLog[]; metric: "time" | "score"; color: string; expanded: boolean; scoreMaximum?: number; keepPerfectTick?: boolean; tighterScoreRange?: boolean; preferredScoreRange?: [number, number];
 }) {
   const t = useT();
   const [showFullRange, setShowFullRange] = useState(false);
@@ -1359,31 +1360,29 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
   const min = recorded.length ? Math.min(...recorded) : 0;
   const max = recorded.length ? Math.max(...recorded) : 1;
   const isTime = metric === "time";
-  const targetStep = Math.max(0.5, (max - min) / 4);
+  const targetStep = Math.max(0.5, (max - min) / 5);
   const magnitude = 10 ** Math.floor(Math.log10(targetStep));
   const step = ([1, 2, 5, 10].find((factor) => factor * magnitude >= targetStep) ?? 10) * magnitude;
-  const typicalRange = getTypicalTrendRange(recorded, isTime, scoreMaximum, tighterScoreRange);
+  const typicalRange = preferredScoreRange && recorded.length > 0
+    ? { lower: Math.max(0, Math.min(preferredScoreRange[0], Math.floor(max) - 2)), upper: Math.max(preferredScoreRange[1], Math.ceil(max)), binWidth: 1 }
+    : getTypicalTrendRange(recorded, isTime, scoreMaximum, tighterScoreRange);
   const focused = showFullRange ? null : typicalRange;
   const fullLower = isTime ? Math.floor(min / step) * step : 0;
   const lower = focused?.lower ?? fullLower;
   const upper = (keepPerfectTick ? scoreMaximum : focused?.upper) ?? (isTime ? Math.max(fullLower + step * 2, Math.ceil(max / step) * step) : scoreMaximum ?? Math.max(1, max));
-  const intervals = isTime ? Math.round((upper - lower) / step) : 4;
+  const intervals = isTime ? Math.round((upper - lower) / step) : 5;
   const outside = (value: number) => value < lower || value > upper;
-  let ticks = Array.from({ length: focused ? 0 : intervals + 1 }, (_, index) => {
+  let ticks = Array.from({ length: focused && isTime ? 0 : intervals + 1 }, (_, index) => {
     const delta = index * (upper - lower) / intervals;
     return isTime ? lower + delta : upper - delta;
   });
-  if (focused) {
-    const target = Math.max(focused.binWidth, (upper - lower) / 5);
+  if (focused && isTime) {
+    const target = Math.max(0.5, (upper - lower) / 5);
     const magnitude = 10 ** Math.floor(Math.log10(target));
     const tickStep = ([1, 2, 5, 10].find((factor) => factor * magnitude >= target) ?? 10) * magnitude;
     const first = Math.ceil(lower / tickStep);
     const last = Math.floor(upper / tickStep);
     ticks = Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => (first + index) * tickStep);
-  }
-  if (focused && keepPerfectTick && scoreMaximum !== undefined) {
-    const clearance = (upper - lower) / 12;
-    ticks = [...ticks.filter((tick) => scoreMaximum - tick > clearance), scoreMaximum];
   }
   const hasBelowRange = recorded.some(outside);
   const chartHeight = expanded ? "h-64" : "h-36";
