@@ -1299,7 +1299,7 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
         <Panel title={t("allLogs")} headerActions={
           <div className="flex flex-wrap gap-2">
             <div className="flex flex-wrap items-center gap-2">
-        <FilterButtons hideLabel label={t("discipline")} items={[{ value: "all", label: t("allDisciplines") }, ...DISCIPLINES.map((discipline) => ({ value: discipline, label: discipline }))]} value={selectedEvent} onChange={(value) => { setSelectedEvent(value as EventFilter); setRouteFilter("all"); }} />
+        <FilterButtons disciplineDots label={t("discipline")} items={[{ value: "all", label: t("allDisciplines") }, ...DISCIPLINES.map((discipline) => ({ value: discipline, label: discipline }))]} value={selectedEvent} onChange={(value) => { setSelectedEvent(value as EventFilter); setRouteFilter("all"); }} />
               <button type="button" className="grid h-10 w-10 shrink-0 place-items-center rounded-md border" aria-label={t("filters")} title={t("filters")} aria-expanded={openLogControl === "filters"} aria-controls="analytics-log-filters" onClick={() => setOpenLogControl(openLogControl === "filters" ? null : "filters")}>
                 <span aria-hidden="true" className="grid gap-1">
                   <span className="h-0.5 w-4 rounded-full bg-current" />
@@ -1871,10 +1871,10 @@ function EventStatsGrid({ stats }: { stats: ReturnType<typeof getDisciplineStats
   const t = useT();
   return (
     <div className="overflow-x-auto">
-      <div className={stats.length > 1 ? "grid min-w-[900px] grid-cols-6 gap-2" : "max-w-44"}>
+      <div className={stats.length > 1 ? "grid min-w-[1050px] grid-cols-6 gap-2" : "max-w-44"}>
         {stats.map((item) => (
           <div key={item.discipline} className="rounded-lg border bg-zinc-50 p-2" style={getDisciplineCardStyle(item.discipline)}>
-            <DisciplineBadge discipline={item.discipline} />
+            <div className="whitespace-nowrap"><DisciplineBadge discipline={item.discipline} /></div>
             <div className="mt-2 grid gap-1 text-sm">
               <MiniMetric label={t("attempts")} value={`${item.attempts}回`} compact />
               <MiniMetric label={t("averageScore")} value={record(item.averageScore)} compact />
@@ -1895,10 +1895,19 @@ function DisciplineWindowGrid({ data }: { data: ReturnType<typeof getDisciplineW
   return <div className="grid gap-4">{data.map((item) => <section key={item.discipline} className="rounded-lg border bg-zinc-50 p-3" style={getDisciplineCardStyle(item.discipline)}><DisciplineBadge discipline={item.discipline} /><div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">{item.windows.map((window) => <div key={window.size} className="rounded-lg border border-zinc-200 bg-white p-2.5"><div className="flex items-center justify-between gap-2"><div className="font-bold">直近{window.size}回</div>{!window.isEnoughData && <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-semibold text-zinc-600">{t("insufficientData")}</span>}</div><div className="mt-2 grid grid-cols-3 gap-x-2 gap-y-1 text-sm"><MiniMetric label={t("averageScore")} value={window.isEnoughData ? record(window.averageScore) : "-"} /><MiniMetric label={t("averageTime")} value={window.isEnoughData ? `${formatTime(window.averageTime)}秒` : "-"} /><MiniMetric label={t("shortPerfectRate")} value={window.isEnoughData && window.perfectRate != null ? percent(window.perfectRate) : "—"} /><MiniMetric label={t("stability")} value={window.isEnoughData ? percent(window.stability) : "-"} /><MiniMetric label={t("bestScore")} value={window.isEnoughData ? record(window.bestScore) : "-"} /><BestTimeMetric perfect={window.bestTimePerfect} all={window.bestTimeAll} /></div></div>)}</div></section>)}</div>;
 }
 
-function FilterButtons({ label, items, value, onChange, hideLabel = false }: { label: string; hideLabel?: boolean; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
-  return <div className={hideLabel ? undefined : "mt-3"}>{!hideLabel && <div className="mb-2 text-sm font-bold text-zinc-700">{label}</div>}<div role="group" aria-label={label} className="flex flex-wrap gap-2">{items.map((item) => {
+function FilterButtons({ label, items, value, onChange, disciplineDots = false }: { label: string; disciplineDots?: boolean; items: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
+  return <div className={disciplineDots ? undefined : "mt-3"}>{!disciplineDots && <div className="mb-2 text-sm font-bold text-zinc-700">{label}</div>}<div role="group" aria-label={label} className="flex flex-wrap gap-2">{items.map((item) => {
     const selected = value === item.value;
     const discipline = isDiscipline(item.value) ? item.value : undefined;
+    if (disciplineDots && discipline) {
+      return (
+        <button key={item.value} type="button" aria-label={item.label} title={item.label} aria-pressed={selected}
+          onClick={() => onChange(item.value)}
+          className={`grid h-10 w-10 place-items-center rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 ${selected ? "ring-2 ring-zinc-950 dark:ring-zinc-100" : ""}`}>
+          <span aria-hidden="true" className="h-5 w-5 rounded-full" style={{ backgroundColor: DISCIPLINE_COLORS[discipline] }} />
+        </button>
+      );
+    }
     return <button key={item.value} onClick={() => onChange(item.value)} style={discipline && !selected ? getDisciplineBadgeStyle(discipline) : undefined} className={`rounded-md border px-3 py-2 text-sm font-semibold ${selected ? "border-zinc-950 bg-zinc-950 text-white" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"}`}>{item.label}</button>;
   })}</div></div>;
 }
