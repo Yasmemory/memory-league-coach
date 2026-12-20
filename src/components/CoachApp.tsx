@@ -1281,6 +1281,7 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
 
   return (
     <Page title={t("analytics")} subtitle="">
+      <FilterButtons label={t("discipline")} items={[{ value: "all", label: t("allDisciplines") }, ...DISCIPLINES.map((discipline) => ({ value: discipline, label: discipline }))]} value={selectedEvent} onChange={(value) => { setSelectedEvent(value as EventFilter); setRouteFilter("all"); }} />
       {loading && <Panel title={t("analytics")}><p className="text-sm text-zinc-600 dark:text-zinc-300">読み込み中...</p></Panel>}
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
       {ratingError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{ratingError}</p>}
@@ -1303,7 +1304,6 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
           </div>
         }>
           <div id="analytics-log-filters" hidden={openLogControl !== "filters"} className="mb-4 rounded-lg border border-zinc-200 px-3 pb-3">
-            <FilterButtons label={t("discipline")} items={[{ value: "all", label: t("allDisciplines") }, ...DISCIPLINES.map((discipline) => ({ value: discipline, label: discipline }))]} value={selectedEvent} onChange={(value) => { setSelectedEvent(value as EventFilter); setRouteFilter("all"); }} />
             <FilterButtons label={t("period")} items={[{ value: "all", label: t("allPeriod") }, { value: "7", label: "7日" }, { value: "30", label: "30日" }, { value: "90", label: "90日" }, ...months.map((month) => ({ value: `month:${month}`, label: formatMonth(month) })), { value: "custom", label: t("custom") }]} value={period} onChange={(value) => setPeriod(value as PeriodFilter)} />
             {period === "custom" && <div className="mt-3 grid gap-3 sm:grid-cols-2"><Field label={t("startDate")}><input className="input" type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} /></Field><Field label={t("endDate")}><input className="input" type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} /></Field></div>}
             <FilterButtons label={t("mode")} items={[{ value: "all", label: "All" }, ...LOG_MODES.map((mode) => ({ value: mode, label: getModeLabel(mode) }))]} value={modeFilter} onChange={(value) => setModeFilter(value as LogMode | "all")} />
