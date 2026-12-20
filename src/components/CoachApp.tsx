@@ -1367,13 +1367,21 @@ function PracticeTrendChart({ label, attempts, metric, color, expanded, scoreMax
   const fullLower = isTime ? Math.floor(min / step) * step : 0;
   const lower = focused?.lower ?? fullLower;
   const upper = focused?.upper ?? (isTime ? Math.max(fullLower + step * 2, Math.ceil(max / step) * step) : scoreMaximum ?? Math.max(1, max));
-  const intervals = focused ? Math.max(1, Math.round((upper - lower) / focused.binWidth)) : isTime ? Math.round((upper - lower) / step) : 4;
+  const intervals = isTime ? Math.round((upper - lower) / step) : 4;
   const outside = (value: number) => value < lower || value > upper;
   const hiddenCount = recorded.filter(outside).length;
-  const ticks = Array.from({ length: intervals + 1 }, (_, index) => {
+  let ticks = Array.from({ length: focused ? 0 : intervals + 1 }, (_, index) => {
     const delta = index * (upper - lower) / intervals;
     return isTime ? lower + delta : upper - delta;
   });
+  if (focused) {
+    const target = Math.max(focused.binWidth, (upper - lower) / 5);
+    const magnitude = 10 ** Math.floor(Math.log10(target));
+    const tickStep = ([1, 2, 5, 10].find((factor) => factor * magnitude >= target) ?? 10) * magnitude;
+    const first = Math.ceil(lower / tickStep);
+    const last = Math.floor(upper / tickStep);
+    ticks = Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => (first + index) * tickStep);
+  }
   const chartHeight = expanded ? "h-64" : "h-36";
   const x = (index: number) => attempts.length === 1 ? "50%" : `${2 + index / (attempts.length - 1) * 96}%`;
   const y = (value: number) => {
