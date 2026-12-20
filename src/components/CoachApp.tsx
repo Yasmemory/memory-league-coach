@@ -1239,6 +1239,7 @@ function ImportPage({ officialTournaments, onSaved }: { officialTournaments: Off
 function Analytics({ officialTournaments, practiceLogs, routesState }: { officialTournaments: OfficialTournament[]; practiceLogs: ReturnType<typeof usePracticeLogs>; routesState: ReturnType<typeof useRoutes> }) {
   const t = useT();
   const { logs, loading, error } = practiceLogs;
+  const [view, setView] = useState<"analysis" | "logs">("analysis");
   const [openLogControl, setOpenLogControl] = useState<"filters" | "ratings" | null>(null);
   const [modeFilter, setModeFilter] = useState<LogMode | "all">("all");
   const [officialTournamentFilter, setOfficialTournamentFilter] = useState<string | "all" | "unset">("all");
@@ -1281,21 +1282,19 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
 
   return (
     <Page title={t("analytics")} subtitle="">
+      <div role="group" aria-label={t("analytics")} className="flex flex-wrap gap-2">
+        {(["analysis", "logs"] as const).map((item) => (
+          <button key={item} type="button" aria-pressed={view === item} onClick={() => setView(item)}
+            className={`rounded-md border px-4 py-2 text-sm font-semibold ${view === item ? "bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950" : "bg-white dark:bg-zinc-900"}`}>
+            {t(item === "analysis" ? "analytics" : "allLogs")}
+          </button>
+        ))}
+      </div>
       {loading && <Panel title={t("analytics")}><p className="text-sm text-zinc-600 dark:text-zinc-300">読み込み中...</p></Panel>}
       {error && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{error}</p>}
       {ratingError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200">{ratingError}</p>}
-      {!loading && !error && routeFilterVisible && !routesState.loading && !routesState.error && (
-        <Panel title={t("routeAnalysis")}>
-          {routeAnalysis.length === 0 ? <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("noLogsInPeriod")}</p> : <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{routeAnalysis.map((item) => <article key={item.routeId ?? "unassigned"} className="rounded-lg border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-700 dark:bg-zinc-900"><div className="font-black">{item.routeName ?? t("unassigned")}</div><div className="mt-3 grid grid-cols-3 gap-2 text-sm"><MiniMetric label={t("logsCount")} value={String(item.count)} /><MiniMetric label={t("averageScore")} value={record(item.averageScore)} /><MiniMetric label={t("averageTime")} value={`${formatTime(item.averageTime)}s`} /></div><div className="mt-3 text-sm font-semibold">○ {item.selfRatings.good} / ▲ {item.selfRatings.neutral} / × {item.selfRatings.bad}</div></article>)}</div>}
-        </Panel>
-      )}
-      {!loading && !error && filteredLogs.length > 0 && (
-        <Panel title={selectedStats ? `${selectedEvent} ${t("eventAnalysis")}` : t("eventAnalysis")}>
-          <EventStatsGrid stats={selectedStats ? [selectedStats] : eventCards} windows={selectedWindows} />
-        </Panel>
-      )}
       {!loading && !error && (
-        <Panel title={t("allLogs")} headerActions={
+        <Panel title={view === "analysis" ? t("eventAnalysis") : t("allLogs")} headerActions={
           <div className="flex flex-wrap gap-2">
             <div className="flex flex-wrap items-center gap-2">
         <FilterButtons disciplineDots label={t("discipline")} items={[{ value: "all", label: t("allDisciplines") }, ...DISCIPLINES.map((discipline) => ({ value: discipline, label: discipline }))]} value={selectedEvent} onChange={(value) => { setSelectedEvent(value as EventFilter); setRouteFilter("all"); }} />
@@ -1343,9 +1342,44 @@ function Analytics({ officialTournaments, practiceLogs, routesState }: { officia
             <div className="rounded-lg border border-zinc-200 bg-white p-4 text-center text-zinc-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"><div className="text-sm font-bold">{t("notRated")}</div><div className="mt-1 text-lg font-bold">{selfRatingBreakdown.unrated}</div></div>
           </div>
           </div>
-          {filteredLogs.length === 0
+          {view === "analysis" && filteredLogs.length > 0 && (
+            <EventStatsGrid stats={selectedStats ? [selectedStats] : eventCards} windows={selectedWindows} />
+          )}
+          {view === "analysis" && routeFilterVisible && !routesState.loading && !routesState.error && (
+            <section className="mt-5">
+              <h3 className="mb-2 font-bold">{t("routeAnalysis")}</h3>
+              {routeAnalysis.length === 0 ? <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("noLogsInPeriod")}</p> : (
+                <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-700">
+                  <table aria-label={t("routeAnalysis")} className="w-full min-w-[540px] text-sm">
+                    <thead className="bg-zinc-50 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
+                      <tr>
+                        <th scope="col" className="px-3 py-2 text-left">{t("route")}</th>
+                        {[t("logsCount"), t("averageScore"), t("averageTime"), "○", "▲", "×"].map((label) => (
+                          <th key={label} scope="col" className="whitespace-nowrap px-3 py-2 text-right">{label}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-200 dark:divide-zinc-700">
+                      {routeAnalysis.map((item) => (
+                        <tr key={item.routeId ?? "unassigned"}>
+                          <th scope="row" className="px-3 py-2 text-left font-semibold">{item.routeName ?? t("unassigned")}</th>
+                          {[item.count, record(item.averageScore), `${formatTime(item.averageTime)}s`, item.selfRatings.good, item.selfRatings.neutral, item.selfRatings.bad].map((value, index) => (
+                            <td key={index} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{value}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+          {view === "analysis" && filteredLogs.length === 0 && (!routeFilterVisible || routeAnalysis.length > 0) && (
+            <p className="text-sm text-zinc-600 dark:text-zinc-300">{t("noLogsInPeriod")}</p>
+          )}
+          {view === "logs" && (filteredLogs.length === 0
             ? <p className="text-sm text-zinc-600">{t("noLogsInPeriod")}</p>
-            : <LogList logs={filteredLogs} officialTournaments={officialTournaments} onSelfRatingChange={updateAnalyticsSelfRating} selfRatingUpdatingId={ratingUpdateId} />}
+            : <LogList logs={filteredLogs} officialTournaments={officialTournaments} onSelfRatingChange={updateAnalyticsSelfRating} selfRatingUpdatingId={ratingUpdateId} />)}
         </Panel>
       )}
     </Page>
